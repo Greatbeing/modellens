@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.4 - 2026-11-30
+
+### Fixed
+- A rejected API key is no longer reported as `advertises no models`. `audit` and `list_models` now name the real cause: HTTP 401/403 as an authentication failure to fix, 404 as a likely wrong `base_url`, and an empty list as a gateway that is up but bare. Getting this wrong would read as `your gateway has no models` to a partner whose key was simply mistyped.
+
 ## 0.2.3 - 2026-11-30
 
 ### Added

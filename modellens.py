@@ -45,7 +45,7 @@ from statistics import median
 
 PROTOCOL_VERSION = "2024-11-05"
 SERVER_NAME = "modellens"
-SERVER_VERSION = "0.2.3"
+SERVER_VERSION = "0.2.4"
 
 # How hard a probe pushes a model: enough to expose broken routing, cheap enough
 # to run often. A probe is a real request, so it costs a few tokens.
@@ -1123,6 +1123,27 @@ def load_config(path: str) -> list[Endpoint]:
     return endpoints
 
 
+def _discovery_failure(ep: Endpoint) -> str | None:
+    """Why did /models yield nothing? A wrong key must not read as 'no models'.
+
+    Telling a partner their gateway advertises nothing when their key is simply
+    rejected is the kind of first impression that ends a partnership.
+    """
+    status, body, _ = _get(ep.models_url, timeout=20, headers=ep.headers())
+    if status in (401, 403):
+        return (f"authentication failed (HTTP {status}) for {ep.name}: the API key is "
+                "missing or rejected. Set api_key / the preset's *_API_KEY variable.")
+    if status == 404:
+        return (f"{ep.models_url} returned 404 for {ep.name}: is this an OpenAI-compatible "
+                "gateway (base_url usually ends in /v1)?")
+    if status != 200:
+        return f"/models returned HTTP {status} for {ep.name}; the gateway is unreachable or unhealthy."
+    data = body.get("data") if isinstance(body, dict) else None
+    if isinstance(data, list) and not data:
+        return f"{ep.name} returned an empty model list: the gateway is up but advertises nothing."
+    return None
+
+
 def tool_list_models(ctx: Context, args: dict) -> str:
     pattern = (args.get("contains") or "").strip().lower()
     limit = _clamp_int(args.get("limit"), 0, 0, LIST_MODELS_MAX_LIMIT)
@@ -1133,6 +1154,11 @@ def tool_list_models(ctx: Context, args: dict) -> str:
         models = discover_models(ep)
         if pattern:
             models = [m for m in models if pattern in m.lower()]
+        if not models and not pattern:
+            why = _discovery_failure(ep)
+            if why:
+                lines.append(f"## {ep.name}  ({ep.base_url}) — unavailable\n\n{why}\n")
+                continue
         lines.append(f"## {ep.name}  ({ep.base_url}) — {len(models)} models")
         for m in models[:limit or len(models)]:
             lines.append(f"- {m}")
@@ -1534,7 +1560,7 @@ def tool_audit(ctx: Context, args: dict) -> str:
     if contains:
         models = [m for m in models if contains in m.lower()]
     if not models:
-        return f"{endpoint} advertises no models (or /models is unreachable)."
+        return _discovery_failure(ep) or f"{endpoint} advertises no models."
     advertised = len(models)
     targets = models[:limit]
     rows: list[dict] = []

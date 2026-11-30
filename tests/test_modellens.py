@@ -1048,5 +1048,41 @@ class AuditHonestyTest(unittest.TestCase):
         self.assertNotIn("own doing", seq)
 
 
+class DiscoveryErrorTest(unittest.TestCase):
+    """A rejected key must not be reported as 'your gateway has no models'."""
+
+    def _ctx(self):
+        ctx = M.Context("", os.path.join(tempfile.mkdtemp(), "h.json"))
+        ctx.endpoints = [M.Endpoint({"name": "od", "base_url": "https://od/v1", "api_key": "bad"})]
+        return ctx
+
+    def _get(self, status, body=None):
+        return mock.patch.object(M, "_get", return_value=(status, body or {}, {}))
+
+    def test_audit_says_auth_failed_not_no_models(self):
+        with mock.patch.object(M, "discover_models", return_value=[]), self._get(401):
+            msg = M.tool_audit(self._ctx(), {})
+        self.assertIn("authentication failed", msg)
+        self.assertIn("401", msg)
+        self.assertNotIn("advertises no models", msg)
+
+    def test_audit_says_not_found_for_wrong_base_url(self):
+        with mock.patch.object(M, "discover_models", return_value=[]), self._get(404):
+            msg = M.tool_audit(self._ctx(), {})
+        self.assertIn("404", msg)
+        self.assertIn("/v1", msg)
+
+    def test_audit_says_empty_when_gateway_is_up_but_bare(self):
+        with mock.patch.object(M, "discover_models", return_value=[]), self._get(200, {"data": []}):
+            msg = M.tool_audit(self._ctx(), {})
+        self.assertIn("empty model list", msg)
+
+    def test_list_models_reports_the_reason(self):
+        with mock.patch.object(M, "discover_models", return_value=[]), self._get(403):
+            out = M.tool_list_models(self._ctx(), {})
+        self.assertIn("unavailable", out)
+        self.assertIn("403", out)
+
+
 if __name__ == '__main__':
     unittest.main()
