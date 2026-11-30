@@ -338,7 +338,7 @@ function parseLimit(v, dflt, cap) {
 
 async function toolListModels(env, args) {
   const raw = await env.DATA.get('models');
-  if (!raw) return 'no model snapshot yet (being pushes every 2h)';
+  if (!raw) return 'no model snapshot yet (the backend pushes one every 2h)';
   const snap = JSON.parse(raw);
   const pattern = (args.contains || '').trim().toLowerCase();
   let models = snap.models || [];
@@ -446,7 +446,7 @@ const PAID_TOOLS = { probe: toolProbe };
 async function runTool(env, name, args) {
   if (FREE_TOOLS[name]) return FREE_TOOLS[name](env, args);
   if (PAID_TOOLS[name]) return PAID_TOOLS[name](env, args);
-  return 'unknown tool';
+  throw new Error(`unknown tool: ${name}`);
 }
 
 async function handleMcp(env, req, msg) {
@@ -464,7 +464,7 @@ async function handleMcp(env, req, msg) {
     return jsonrpc(id, {
       protocolVersion: '2025-06-18',
       capabilities: { tools: {} },
-      serverInfo: { name: 'modellens-x402', version: '0.2.0' },
+      serverInfo: { name: 'modellens-x402', version: '0.2.2' },
     });
   }
   if (method && method.startsWith('notifications/')) return null;
@@ -476,6 +476,11 @@ async function handleMcp(env, req, msg) {
     const name = typeof params.name === 'string' ? params.name : '';
     const args = (params.arguments && typeof params.arguments === 'object') ? params.arguments : {};
     if (!name) return jsonrpcError(id, -32602, 'missing tool name');
+    // An unknown tool is a protocol error, not a text result: returning
+    // "unknown tool" as a successful result made a typo look like an answer.
+    if (!FREE_TOOLS[name] && !PAID_TOOLS[name]) {
+      return jsonrpcError(id, -32602, `unknown tool: ${name}`);
+    }
     const price = PRICES[name] || 0;
 
     if (price > 0) {
@@ -586,7 +591,7 @@ export default {
     }
 
     if (url.pathname === '/health' && req.method === 'GET') {
-      return Response.json({ ok: true, server: 'modellens-x402-worker', version: '0.2.0' });
+      return Response.json({ ok: true, server: 'modellens-x402-worker', version: '0.2.2' });
     }
 
     // ingest: being pushes history + models snapshots

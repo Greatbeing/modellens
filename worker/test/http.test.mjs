@@ -47,6 +47,32 @@ test('MCP responses are readable from a browser', async () => {
   assert.match(res.headers.get('Access-Control-Expose-Headers'), /PAYMENT-REQUIRED/);
 });
 
+test('initialize returns a real result, not the string undefined', async () => {
+  // Production once served "undefined" here: Response.json(undefined) serialises
+  // to nothing and the body was the 9-byte string. Pin the parsed shape.
+  const res = await worker.fetch(mcpReq({ jsonrpc: '2.0', id: 1, method: 'initialize' }), env());
+  const body = await res.json();
+  assert.equal(body.result.protocolVersion, '2025-06-18');
+  assert.ok(body.result.serverInfo.version);
+});
+
+test('tools/list returns the five hosted tools and not audit', async () => {
+  const res = await worker.fetch(mcpReq({ jsonrpc: '2.0', id: 2, method: 'tools/list' }), env());
+  const body = await res.json();
+  const names = body.result.tools.map((t) => t.name);
+  assert.deepEqual(names, ['list_models', 'probe', 'ranking', 'recommend', 'report']);
+  assert.ok(!names.includes('audit'), 'audit must not be served free by the hosted worker');
+});
+
+test('an unknown tool is a JSON-RPC error, not a text result', async () => {
+  const res = await worker.fetch(mcpReq({
+    jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'audit', arguments: {} },
+  }), env());
+  const body = await res.json();
+  assert.equal(body.error.code, -32602);
+  assert.match(body.error.message, /unknown tool: audit/);
+});
+
 test('a crash returns a bare error, never a stack trace', async () => {
   // env has no DATA binding, so a free tool throws inside _fetch.
   const res = await worker.fetch(mcpReq({
