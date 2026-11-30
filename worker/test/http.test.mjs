@@ -163,6 +163,36 @@ test('payment is verified, then the tool runs, then it settles', async () => {
   }
 });
 
+test('tools/list hides probe when no backend is configured', async () => {
+  const res = await worker.fetch(mcpReq({ jsonrpc: '2.0', id: 2, method: 'tools/list' }),
+                                env({ BACKEND_MCP: undefined }));
+  const names = (await res.json()).result.tools.map((t) => t.name);
+  assert.deepEqual(names, ['list_models', 'ranking', 'recommend', 'report']);
+});
+
+test('probe with no backend fails without settling the payment', async () => {
+  // BACKEND_MCP unset (the instabox tunnel was removed): probe must not hand
+  // back a string result, or the worker would settle $0.05 for a dead tool.
+  const order = [];
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    const u = String(url);
+    if (u.endsWith('/verify')) { order.push('verify'); return Response.json({ isValid: true }); }
+    if (u.endsWith('/settle')) { order.push('settle'); return Response.json({ success: true, transaction: '0xtx' }); }
+    order.push('other');
+    return new Response('nope', { status: 500 });
+  };
+  try {
+    const res = await worker.fetch(mcpReq({
+      jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'probe', arguments: {} },
+    }, { 'X-PAYMENT': PAYLOAD }), env({ BACKEND_MCP: undefined }));
+    assert.deepEqual(order, ['verify'], 'must verify, never settle');
+    assert.ok(!res.headers.get('PAYMENT-RESPONSE'), 'no receipt when nothing settled');
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
 test('an invalid payment never reaches the backend', async () => {
   const order = [];
   const origFetch = globalThis.fetch;

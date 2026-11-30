@@ -16,7 +16,7 @@ A gateway once advertised 89 models. Its default routing group put an 87-second 
 | `ranking` | $0.01 | Models ranked by latency, reliability, and cost. |
 | `recommend` | $0.01 | A shortlist of models best suited to your routing group. |
 | `report` | $0.02 | A detailed per-model probe report with timings and failures. |
-| `probe` | $0.05 | A deep probe of a single model: latency, status codes, headers, body. |
+| `probe` | $0.05* | A deep probe of a single model: latency, status codes, headers, body. *Needs a configured probe backend; not offered on the hosted worker. |
 
 ## Pricing
 
@@ -28,7 +28,7 @@ Every call is metered per-call via x402. There is no subscription.
 | `ranking` | $0.01 per call |
 | `recommend` | $0.01 per call |
 | `report` | $0.02 per call |
-| `probe` | $0.05 per call |
+| `probe` | $0.05 per call (requires a configured probe backend; not offered on the hosted worker) |
 
 ## How payment works
 

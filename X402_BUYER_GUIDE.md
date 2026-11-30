@@ -11,7 +11,7 @@ x402 is an HTTP payment protocol: when a paid API is called without payment, the
 
 ## 2. The challenge (HTTP 402)
 
-Paid ModelLens tools (`ranking`, `recommend`, `report`, `probe`; `list_models` is free at 0) return:
+Paid ModelLens tools (`ranking`, `recommend`, `report`; `list_models` is free at 0) return the challenge below. The hosted worker does not offer `probe` (it needs a configured probe backend); if you self-host a backend you can enable it, priced $0.05.
 
 ```
 HTTP 402

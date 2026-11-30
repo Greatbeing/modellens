@@ -237,8 +237,9 @@ accounts or API keys:
 
 - Endpoint: `https://modellens.upto.workers.dev/mcp`
 - Manifest: `/.well-known/x402` (payTo address, prices, facilitator)
-- Prices: `list_models` free · `ranking`/`recommend` $0.01 · `report` $0.02 · `probe` $0.05
-  (probe makes real upstream requests, so it costs the most)
+- Prices: `list_models` free · `ranking`/`recommend` $0.01 · `report` $0.02
+  `probe` ($0.05, real upstream requests) needs a probe backend set via `BACKEND_MCP`;
+  the hosted worker does not offer it, so its tool list shows the four tools above.
 
 An unpaid paid-tool call returns `HTTP 402` + `PAYMENT-REQUIRED`; the agent
 signs an EIP-3009 USDC transfer and retries with `X-PAYMENT`, the facilitator

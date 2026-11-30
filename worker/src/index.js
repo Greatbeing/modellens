@@ -424,24 +424,31 @@ async function toolReport(env) {
 }
 
 async function toolProbe(env, args) {
-  // Forward the probe to the live backend (which can reach the local magpie gateway).
+  // Forward the probe to a backend that can reach the model gateway. The old
+  // instabox tunnel is gone, so BACKEND_MCP may be unset: fail loudly (throw)
+  // rather than return a message. A returned string would be a successful
+  // result and the worker would settle the $0.05 payment for an unavailable tool.
   const backend = env.BACKEND_MCP;
-  try {
-    const r = await fetch(backend, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' },
-      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'probe', arguments: args } }),
-    });
-    const text = await r.text();
-    if (r.status === 402) return 'backend requires its own payment: ' + text.slice(0, 200);
-    return text.slice(0, 4000);
-  } catch (e) {
-    return 'backend offline (being suspended?). probe is unavailable right now: ' + e.message;
-  }
+  if (!backend) throw new Error('probe backend not configured (BACKEND_MCP unset)');
+  const r = await fetch(backend, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'probe', arguments: args } }),
+  });
+  const text = await r.text();
+  if (r.status === 402) throw new Error('probe backend requires payment: ' + text.slice(0, 200));
+  if (!r.ok) throw new Error(`probe backend returned ${r.status}`);
+  return text.slice(0, 4000);
 }
 
 const FREE_TOOLS = { list_models: toolListModels, ranking: toolRanking, recommend: toolRecommend, report: toolReport };
 const PAID_TOOLS = { probe: toolProbe };
+
+// probe only exists when a backend is configured: with BACKEND_MCP unset it
+// cannot run, so it must not be advertised as a $0.05 tool.
+function listedTools(env) {
+  return env.BACKEND_MCP ? TOOLS : TOOLS.filter((t) => t.name !== 'probe');
+}
 
 async function runTool(env, name, args) {
   if (FREE_TOOLS[name]) return FREE_TOOLS[name](env, args);
@@ -469,7 +476,7 @@ async function handleMcp(env, req, msg) {
   }
   if (method && method.startsWith('notifications/')) return null;
   if (method === 'ping') return jsonrpc(id, {});
-  if (method === 'tools/list') return jsonrpc(id, { tools: TOOLS });
+  if (method === 'tools/list') return jsonrpc(id, { tools: listedTools(env) });
 
   if (method === 'tools/call') {
     const params = (msg.params && typeof msg.params === 'object') ? msg.params : {};
