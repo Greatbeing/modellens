@@ -909,5 +909,46 @@ class EndpointPresetTest(unittest.TestCase):
         self.assertGreaterEqual(len(M.ENDPOINT_PRESETS), 4)
 
 
+class ReportTest(unittest.TestCase):
+    def _ctx(self, models, rows):
+        ctx = M.Context("", os.path.join(tempfile.mkdtemp(), "h.json"))
+        ctx.endpoints = [M.Endpoint({"name": "e", "base_url": "http://e/v1"})]
+        ctx.store.append(rows)
+        return ctx
+
+    def _discover(self, models):
+        return mock.patch.object(
+            M, "discover_models_detailed",
+            side_effect=lambda ep, timeout=20: [{"id": m, "pricing": {}} for m in models])
+
+    def test_untested_models_are_not_ranked(self):
+        ctx = self._ctx(["a", "b", "c"], [row(True, 200, 100.0, model="a")])
+        with self._discover(["a", "b", "c"]):
+            md = M.tool_report(ctx, {})
+        self.assertIn("## Top 1 by score", md)
+        self.assertIn("| e/a * |", md)
+        self.assertIn("2 discovered models are untested", md)
+
+    def test_low_evidence_is_flagged(self):
+        ctx = self._ctx(["a"], [row(True, 200, 100.0, model="a")])
+        with self._discover(["a"]):
+            md = M.tool_report(ctx, {})
+        self.assertIn("Evidence:", md)
+        self.assertIn("fewer than 5 probes", md)
+
+    def test_report_states_the_generating_version(self):
+        ctx = self._ctx(["a"], [row(True, 200, 100.0, model="a")])
+        with self._discover(["a"]):
+            md = M.tool_report(ctx, {})
+        self.assertIn(f"modellens {M.SERVER_VERSION}", md)
+
+    def test_no_tested_models_says_so(self):
+        ctx = self._ctx(["a"], [])
+        with self._discover(["a"]):
+            md = M.tool_report(ctx, {})
+        self.assertIn("No tested models yet", md)
+        self.assertNotIn("| e/a", md)
+
+
 if __name__ == '__main__':
     unittest.main()

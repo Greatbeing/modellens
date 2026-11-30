@@ -50,8 +50,10 @@ class ServerX402Test(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.port = _free_port()
+        cls._tmp = tempfile.TemporaryDirectory()
         env = dict(os.environ, MODELLENS_CONFIG="", MODELLENS_DATA="",
                    X402_PORT=str(cls.port), PYTHONIOENCODING="utf-8",
+                   X402_PENDING_LOG=os.path.join(cls._tmp.name, "pending.jsonl"),
                    X402_PAY_TO="0x000000000000000000000000000000000000dEaD")
         cls.proc = subprocess.Popen(
             [sys.executable, os.path.join(REPO, "server_x402.py")],
@@ -196,6 +198,12 @@ class PaymentFlowTest(unittest.TestCase):
         self._orig_facilitator = S.facilitator
         self._orig_tool_fn = S._tool_fn
         self._orig_prices = dict(S.PRICES)
+        # Any test that makes settlement fail writes a pending record. Left at
+        # its default that lands in the repo root (settlements_pending.jsonl),
+        # so every run polluted the working tree. Redirect it per test.
+        self._tmp = tempfile.TemporaryDirectory()
+        self._orig_pending = S.PENDING_LOG
+        S.PENDING_LOG = os.path.join(self._tmp.name, "pending.jsonl")
 
     def tearDown(self):
         S = self.S
@@ -203,6 +211,8 @@ class PaymentFlowTest(unittest.TestCase):
         S._tool_fn = self._orig_tool_fn
         S.PRICES.clear()
         S.PRICES.update(self._orig_prices)
+        S.PENDING_LOG = self._orig_pending
+        self._tmp.cleanup()
 
     def _post(self, body, headers=None):
         url = f"http://127.0.0.1:{self.port}/mcp"
