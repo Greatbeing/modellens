@@ -136,6 +136,8 @@ git config user.email "github-actions[bot]@users.noreply.github.com"
 git checkout -q -B gh-pages
 git add -A
 git commit -q -m "deploy: live status $(date -u +%Y-%m-%dT%H:%M:%SZ)"
-git push -f -q "https://x-access-token:$GH_TOKEN@github.com/$REPO.git" gh-pages 2>/dev/null
+# A failed push used to be hidden by 2>/dev/null and the script still printed
+# "Deployed"; the site then kept serving the old page. Fail loudly instead.
+git push -f -q "https://x-access-token:$GH_TOKEN@github.com/$REPO.git" gh-pages
 echo "Deployed to https://greatbeing.github.io/modellens/"
 rm -rf "$WORKDIR"
