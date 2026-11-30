@@ -38,7 +38,7 @@ Every call is metered per-call via x402. There is no subscription.
 4. **Settle** — The facilitator settles the USDC transfer, and you receive the result plus the `PAYMENT-RESPONSE` header.
 
 Network: Base (eip155:8453). Asset: USDC `0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913`.
-x402 manifest: https://8000-agqz7vbdiiy6cc2n2tbs63iji4.instabox.tech/.well-known/x402
+x402 manifest: https://modellens.upto.workers.dev/.well-known/x402
 
 ## Quick start
 
@@ -46,7 +46,7 @@ x402 manifest: https://8000-agqz7vbdiiy6cc2n2tbs63iji4.instabox.tech/.well-known
 import { fetch } from "undici";
 
 const res = await fetch(
-  "https://8000-agqz7vbdiiy6cc2n2tbs63iji4.instabox.tech/mcp",
+  "https://modellens.upto.workers.dev/mcp",
   {
     method: "POST",
     headers: {

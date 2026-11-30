@@ -2,8 +2,8 @@
 
 Pay for ModelLens's hosted MCP tools with x402: USDC on Base, pay-per-call, no subscriptions.
 
-**Endpoint:** `https://8000-agqz7vbdiiy6cc2n2tbs63iji4.instabox.tech/mcp`
-**Manifest:** `GET https://8000-agqz7vbdiiy6cc2n2tbs63iji4.instabox.tech/.well-known/x402`
+**Endpoint:** `https://modellens.upto.workers.dev/mcp`
+**Manifest:** `GET https://modellens.upto.workers.dev/.well-known/x402`
 
 ## 1. Overview
 
@@ -25,7 +25,7 @@ The challenge is a JSON object with exactly these fields. Filled in for the **ra
   "scheme": "exact",
   "network": "eip155:8453",
   "maxAmountRequired": "10000",
-  "resource": "https://8000-agqz7vbdiiy6cc2n2tbs63iji4.instabox.tech/mcp",
+  "resource": "https://modellens.upto.workers.dev/mcp",
   "description": "ranking",
   "payTo": "0x2aB8D0071b8D9d3Ac194ba10a3f8767522920d50",
   "asset": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
@@ -92,7 +92,7 @@ The retry header is `X-PAYMENT: <base64url(JSON auth payload)>` where the payloa
 
 ## 4. Step-by-step flow
 
-1. **Call the tool.** POST JSON-RPC to `https://8000-agqz7vbdiiy6cc2n2tbs63iji4.instabox.tech/mcp` (e.g. `{"jsonrpc":"2.0","method":"tools/call","params":{"name":"ranking","arguments":{...}},"id":1}`).
+1. **Call the tool.** POST JSON-RPC to `https://modellens.upto.workers.dev/mcp` (e.g. `{"jsonrpc":"2.0","method":"tools/call","params":{"name":"ranking","arguments":{...}},"id":1}`).
 2. **Receive 402.** If the tool is paid and you haven't paid, the server returns HTTP 402 with header `PAYMENT-REQUIRED: <base64url(challenge)>`.
 3. **Decode the challenge.** base64url-decode the header, parse JSON, read `maxAmountRequired`, `payTo`, `asset`, `network` (confirm `eip155:8453`).
 4. **Build + sign authorization.** Construct the EIP-3009 `TransferWithAuthorization` message (value = `maxAmountRequired`, fresh random `bytes32` nonce, short validity window), sign it with your Base wallet via `signTypedData`.
@@ -104,7 +104,7 @@ The retry header is `X-PAYMENT: <base64url(JSON auth payload)>` where the payloa
 ```ts
 import { ethers } from "ethers";
 
-const ENDPOINT = "https://8000-agqz7vbdiiy6cc2n2tbs63iji4.instabox.tech/mcp";
+const ENDPOINT = "https://modellens.upto.workers.dev/mcp";
 const USDC = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913";
 const PAY_TO = "0x2aB8D0071b8D9d3Ac194ba10a3f8767522920d50";
 
@@ -146,7 +146,7 @@ import base64, json, secrets, time, urllib.error, urllib.request
 from eth_account import Account
 from eth_account.messages import encode_typed_data
 
-ENDPOINT = "https://8000-agqz7vbdiiy6cc2n2tbs63iji4.instabox.tech/mcp"
+ENDPOINT = "https://modellens.upto.workers.dev/mcp"
 USDC = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"
 PAY_TO = "0x2aB8D0071b8D9d3Ac194ba10a3f8767522920d50"
 acct = Account.from_key("0xYOUR_PRIVATE_KEY")

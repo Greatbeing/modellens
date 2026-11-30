@@ -8,6 +8,12 @@
     "url": "https://github.com/Greatbeing/modellens",
     "source": "github"
   },
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://modellens.upto.workers.dev/mcp"
+    }
+  ],
   "packages": [
     {
       "registryType": "pypi",

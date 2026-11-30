@@ -235,7 +235,7 @@ A hosted endpoint runs the same tools over MCP streamable-HTTP and charges
 per call with [x402](https://x402.org) — agents pay gasless USDC on Base, no
 accounts or API keys:
 
-- Endpoint: `https://8000-agqz7vbdiiy6cc2n2tbs63iji4.instabox.tech/mcp`
+- Endpoint: `https://modellens.upto.workers.dev/mcp`
 - Manifest: `/.well-known/x402` (payTo address, prices, facilitator)
 - Prices: `list_models` free · `ranking`/`recommend` $0.01 · `report` $0.02 · `probe` $0.05
   (probe makes real upstream requests, so it costs the most)

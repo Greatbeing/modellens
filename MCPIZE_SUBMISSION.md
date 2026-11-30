@@ -38,8 +38,8 @@ Note: All paid tools are charged per call via x402 (USDC on Base). No subscripti
 
 ## Endpoint + manifest URLs
 
-- Hosted MCP endpoint: https://8000-agqz7vbdiiy6cc2n2tbs63iji4.instabox.tech/mcp
-- x402 manifest: https://8000-agqz7vbdiiy6cc2n2tbs63iji4.instabox.tech/.well-known/x402
+- Hosted MCP endpoint: https://modellens.upto.workers.dev/mcp
+- x402 manifest: https://modellens.upto.workers.dev/.well-known/x402
 
 ## Categories & tags
 

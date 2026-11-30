@@ -2,8 +2,8 @@
 
 面向 MCP 的模型能力探测与路由工具。5 个工具，按次计费，无订阅、无账号。
 
-托管端点：https://8000-agqz7vbdiiy6cc2n2tbs63iji4.instabox.tech/mcp  
-x402 清单：https://8000-agqz7vbdiiy6cc2n2tbs63iji4.instabox.tech/.well-known/x402
+托管端点：https://modellens.upto.workers.dev/mcp  
+x402 清单：https://modellens.upto.workers.dev/.well-known/x402
 
 ---
 
@@ -101,7 +101,7 @@ $n$ 次探测中成功 $k$ 次，$\hat p = k/n$，$z = 1.96$：
 ```python
 import requests
 
-ENDPOINT = "https://8000-agqz7vbdiiy6cc2n2tbs63iji4.instabox.tech/mcp"
+ENDPOINT = "https://modellens.upto.workers.dev/mcp"
 resp = requests.post(ENDPOINT, json={
     "tool": "ranking",
     "arguments": {"models": ["gpt-4o", "claude-3-opus", "qwen-max"]}
@@ -116,7 +116,7 @@ print(resp.json())
   "mcpServers": {
     "modellens": {
       "command": "mcp-remote",
-      "args": ["https://8000-agqz7vbdiiy6cc2n2tbs63iji4.instabox.tech/mcp"]
+      "args": ["https://modellens.upto.workers.dev/mcp"]
     }
   }
 }
