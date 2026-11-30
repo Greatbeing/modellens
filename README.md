@@ -271,12 +271,31 @@ actually answer right now, how fast, and why the rest fail.
 modellens --config config.json --data history.json --once audit --endpoint gw --limit 100 > audit.md
 ```
 
-The report has a summary (advertised vs. working, latency p50/p90/max, TTFT,
-streaming and tool-call support), a failure breakdown (404, 429, auth, 5xx,
-timeouts, unusable 200s) and every probed model. Each model gets one real,
-billed completion, so set `--limit` to what you are willing to spend. Results
-are also saved as probe history, so `ranking` and the proxy reuse them. The
-hosted x402 server does not offer `audit`; run it locally.
+The report has a summary (advertised vs. working, latency p50/p90/max, time to
+first token, streaming and tool-call support), a failure breakdown (404, 429,
+auth, 5xx, timeouts, unusable 200s) and every probed model. Each probe is one
+real, billed completion, so set `--limit` to what you are willing to spend.
+Results are also saved as probe history, so `ranking` and the proxy reuse them.
+The hosted x402 server does not offer `audit`; run it locally.
+
+### A report you intend to publish
+
+One probe per model is a snapshot: a single lucky reply is worth only ~21% under
+the Wilson scoring below. Pass `--passes` to probe each model several times —
+the passes are interleaved so a brief hiccup cannot land on one end of the list
+— and the report folds them per model, marking each `reliable`, `flaky` or
+`down` and ordering by how certain its success rate is:
+
+```bash
+modellens --config config.json --data history.json --once audit --endpoint gw --limit 100 --passes 5 > audit.md
+```
+
+Keep it sequential. Probes run one at a time by default, and that is the honest
+setting: in a real run, four models looked `flaky` with ~11 s medians at
+`--workers 4`, and came back `reliable 5/5` at 1–5 s when probed one at a
+time — the 429s were the audit hitting the gateway's rate limit, not the
+models failing. If you do raise `--workers`, the report says so and flags any
+429s next to the failure table.
 
 ## How it scores
 

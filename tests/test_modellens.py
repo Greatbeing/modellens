@@ -950,5 +950,103 @@ class ReportTest(unittest.TestCase):
         self.assertNotIn("| e/a", md)
 
 
+class MultiPassAuditTest(unittest.TestCase):
+    """Several probes per model: the report must fold them, not list repeats."""
+
+    @staticmethod
+    def _r(model, ok, lat=None, **kw):
+        d = {"endpoint": "gw", "model": model, "ok": ok, "status": 200 if ok else 503,
+             "latency_ms": lat, "ttft_ms": None, "stream_ok": None, "tools_ok": None}
+        d.update(kw)
+        return d
+
+    def test_rows_are_folded_per_model_and_counts_add_up(self):
+        rows = ([self._r("steady", True, 400.0)] * 5
+                + [self._r("shaky", True, 100.0)] * 2
+                + [self._r("shaky", False, status=429)] * 3
+                + [self._r("dead", False, status=404)] * 5)
+        md = M.build_audit("gw", 3, rows, generated_at="T")
+        self.assertIn("| Probes per model | 5 |", md)
+        self.assertIn("**2/3 (67%)**", md)          # dead never answered
+        self.assertIn("| Answered every pass | 1/3 (33%) |", md)
+        self.assertIn("| Answered some passes only | 1/3 (33%) |", md)
+        self.assertIn("| Never answered | 1/3 (33%) |", md)
+        self.assertEqual(md.count("| `steady`"), 1)  # one row per model
+        self.assertIn("| reliable | 5/5 |", md)
+        self.assertIn("| flaky | 2/5 |", md)
+        self.assertIn("| down: not found (404) | 0/5 |", md)
+        self.assertNotIn("fewer than 5 probes", md)
+
+    def test_proven_model_outranks_a_faster_lucky_one(self):
+        # shaky is far faster but failed 3 of 5: its lower bound is below steady's.
+        rows = ([self._r("steady", True, 4000.0)] * 5
+                + [self._r("shaky", True, 100.0)] * 2
+                + [self._r("shaky", False, status=503)] * 3)
+        md = M.build_audit("gw", 2, rows, generated_at="T")
+        self.assertLess(md.index("| `steady`"), md.index("| `shaky`"))
+
+    def test_evidence_footnote_replaces_the_snapshot_warning(self):
+        rows = [self._r("a", True, 10.0)] * 5
+        md = M.build_audit("gw", 1, rows, generated_at="T")
+        self.assertIn("5 real completions per model", md)
+        self.assertIn("95% lower bound", md)
+        self.assertNotIn("One probe per model is a snapshot", md)
+
+    def test_passes_are_interleaved_and_all_recorded(self):
+        ctx = M.Context("", os.path.join(tempfile.mkdtemp(), "h.json"))
+        ctx.endpoints = [M.Endpoint({"name": "gw", "base_url": "http://x/v1"})]
+        calls = []
+
+        def fake(ep, m, t, s):
+            calls.append(m)
+            return {"endpoint": "gw", "model": m, "ok": True, "status": 200, "latency_ms": 1.0}
+
+        with mock.patch.object(M, "discover_models", return_value=["a", "b", "c"]), \
+             mock.patch.object(M, "_probe_one", side_effect=fake):
+            md = M.tool_audit(ctx, {"passes": 3})
+        self.assertEqual(calls[:3], ["a", "b", "c"])   # pass 1 for all...
+        self.assertEqual(calls[3:6], ["a", "b", "c"])  # ...before any pass 2
+        self.assertEqual(len(calls), 9)
+        self.assertEqual(len(ctx.store.rows), 9)
+        self.assertIn("| Probes per model | 3 |", md)
+
+    def test_passes_are_clamped(self):
+        ctx = M.Context("", os.path.join(tempfile.mkdtemp(), "h.json"))
+        ctx.endpoints = [M.Endpoint({"name": "gw", "base_url": "http://x/v1"})]
+        with mock.patch.object(M, "discover_models", return_value=["a"]), \
+             mock.patch.object(M, "_probe_one", return_value={"model": "a", "ok": True}) as p:
+            M.tool_audit(ctx, {"passes": 999})
+        self.assertEqual(p.call_count, M.AUDIT_MAX_PASSES)
+
+
+class AuditHonestyTest(unittest.TestCase):
+    """Two things real runs showed a reader would otherwise take for errors."""
+
+    def test_latency_and_ttft_are_labelled_as_separate_requests(self):
+        rows = [{"model": "a", "ok": True, "status": 200, "latency_ms": 900.0, "ttft_ms": 1800.0}]
+        md = M.build_audit("gw", 1, rows, generated_at="T")
+        self.assertIn("| full reply | first token |", md)
+        self.assertIn("separate streaming request", md)
+
+    def test_concurrency_is_disclosed_only_when_used(self):
+        rows = [{"model": "a", "ok": True, "status": 200, "latency_ms": 10.0}]
+        seq = M.build_audit("gw", 1, rows, generated_at="T")
+        self.assertIn("1 at a time", seq)
+        self.assertNotIn("rate-limits under concurrency", seq)
+        par = M.build_audit("gw", 1, rows, generated_at="T", workers=4)
+        self.assertIn("4 at a time", par)
+        self.assertIn("Ran 4 probes at a time", par)
+
+    def test_429s_under_concurrency_are_flagged_next_to_the_table(self):
+        ok = {"model": "a", "ok": True, "status": 200, "latency_ms": 10.0}
+        limited = {"model": "b", "ok": False, "status": 429, "latency_ms": None}
+        par = M.build_audit("gw", 2, [ok, limited], generated_at="T", workers=4)
+        self.assertIn("may be this audit's own doing", par)
+        # Sequential, the same 429 is the gateway's verdict: no excuse offered.
+        seq = M.build_audit("gw", 2, [ok, limited], generated_at="T")
+        self.assertIn("| quota / rate limit (429) | 1 |", seq)
+        self.assertNotIn("own doing", seq)
+
+
 if __name__ == '__main__':
     unittest.main()

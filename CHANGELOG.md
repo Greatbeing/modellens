@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.2.3 - 2026-11-30
+
+### Added
+- `audit --passes N`: probe each model several times (interleaved) and fold the results per model. The report marks models `reliable` / `flaky` / `down`, orders them by how certain their success rate is (95% Wilson lower bound), and stops calling a one-probe snapshot a ranking.
+
+### Changed
+- `report` ranks tested models only (untested ones are counted, not padded into the table), marks low-evidence rows, warns when the top of the table is thin evidence, and prints the generating version.
+- `audit` labels `full reply` and `first token` as the separate requests they are, and discloses concurrency: at `--workers` > 1 any 429 is flagged as possibly the audit's own doing. Endpoint presets are vendor-neutral (`openrouter`, `siliconflow`, `deepinfra`, `groq`, `opendesign-go`).
+
+### Fixed
+- x402 tests no longer write `settlements_pending.jsonl` into the working directory; the hosted worker returns a JSON-RPC error for unknown tools and no longer offers `probe` without a backend (it would have settled $0.05 for an unavailable tool).
+
 ## 0.2.2 - 2026-11-24
 
 ### Added

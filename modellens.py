@@ -45,7 +45,7 @@ from statistics import median
 
 PROTOCOL_VERSION = "2024-11-05"
 SERVER_NAME = "modellens"
-SERVER_VERSION = "0.2.2"
+SERVER_VERSION = "0.2.3"
 
 # How hard a probe pushes a model: enough to expose broken routing, cheap enough
 # to run often. A probe is a real request, so it costs a few tokens.
@@ -1350,25 +1350,66 @@ def _failure_class(row: dict) -> str:
     return f"other ({status})"
 
 
-def build_audit(endpoint: str, advertised: int, rows: list[dict],
-                generated_at: str | None = None) -> str:
-    """Markdown health report for ONE gateway, from ONE fresh probe pass.
+def _num(v) -> bool:
+    """True for a real number (bool is an int subclass; exclude it)."""
+    return isinstance(v, (int, float)) and not isinstance(v, bool)
 
-    Pure function of its inputs so it can be tested without a network. It
-    reports what this run measured — a single pass per model, which the report
-    says plainly — rather than mixing in older history.
+
+def _audit_models(rows: list[dict]) -> list[dict]:
+    """Fold probe rows (one or many per model) into one record per model."""
+    by_model: dict[str, list[dict]] = {}
+    for r in rows:
+        by_model.setdefault(r.get("model") or "", []).append(r)
+    out = []
+    for model, rs in by_model.items():
+        n = len(rs)
+        oks = [r for r in rs if r.get("ok")]
+        k = len(oks)
+        fails: dict[str, int] = {}
+        for r in rs:
+            if not r.get("ok"):
+                c = _failure_class(r)
+                fails[c] = fails.get(c, 0) + 1
+        main_fail = sorted(fails.items(), key=lambda kv: (-kv[1], kv[0]))[0][0] if fails else None
+        stream_known = [r for r in oks if r.get("stream_ok") is not None]
+        tools_known = [r for r in oks if r.get("tools_ok") is not None]
+        out.append({
+            "model": model, "n": n, "ok": k,
+            "lats": [r["latency_ms"] for r in oks if _num(r.get("latency_ms"))],
+            "ttfts": [r["ttft_ms"] for r in oks if _num(r.get("ttft_ms"))],
+            "stream_ok": sum(1 for r in stream_known if r["stream_ok"]),
+            "stream_n": len(stream_known),
+            "tools_ok": sum(1 for r in tools_known if r["tools_ok"]),
+            "tools_n": len(tools_known),
+            "fail": main_fail,
+            "lower": wilson_lower(k, n) * 100.0,
+        })
+    return out
+
+
+def build_audit(endpoint: str, advertised: int, rows: list[dict],
+                generated_at: str | None = None, workers: int = 1) -> str:
+    """Markdown health report for ONE gateway, from this run's probes only.
+
+    Pure function of its inputs so it can be tested without a network. Rows may
+    hold several probes per model (``passes`` > 1): they are folded per model,
+    so a report can rest on real evidence instead of one lucky request.
+    ``workers`` is how many probes ran at once; the report says so, because a
+    gateway that rate-limits under concurrency looks flaky through no fault
+    of its models.
     """
     if generated_at is None:
         generated_at = time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime())
-    probed = len(rows)
-    ok_rows = [r for r in rows if r.get("ok")]
-    working = len(ok_rows)
-    lats = [r["latency_ms"] for r in ok_rows
-            if isinstance(r.get("latency_ms"), (int, float))
-            and not isinstance(r.get("latency_ms"), bool)]
-    ttfts = [r["ttft_ms"] for r in ok_rows
-             if isinstance(r.get("ttft_ms"), (int, float))
-             and not isinstance(r.get("ttft_ms"), bool)]
+    models = _audit_models(rows)
+    probed = len(models)
+    passes = max((m["n"] for m in models), default=0)
+    working = [m for m in models if m["ok"] > 0]
+    reliable = [m for m in models if m["ok"] == m["n"]]
+    flaky = [m for m in models if 0 < m["ok"] < m["n"]]
+    down = [m for m in models if m["ok"] == 0]
+    medians = [median(m["lats"]) for m in working if m["lats"]]
+    ttft_medians = [median(m["ttfts"]) for m in working if m["ttfts"]]
+    thin = [m for m in models if m["n"] < MIN_EVIDENCE]
 
     def ms(v):
         return "-" if v is None else (f"{v / 1000:.1f}s" if v >= 10000 else f"{v:.0f}ms")
@@ -1378,53 +1419,97 @@ def build_audit(endpoint: str, advertised: int, rows: list[dict],
 
     lines = [f"# Gateway audit: {endpoint}", "",
              f"_Generated {generated_at} by [ModelLens](https://github.com/Greatbeing/modellens) "
-             f"— one real completion per model, measured from where this ran._", "",
+             f"— {passes} real completion{'s' if passes > 1 else ''} per model, "
+             f"{workers} at a time, measured from where this ran._", "",
              "## Summary", "",
              "| | |", "| --- | --- |",
              f"| Models advertised | {advertised} |",
              f"| Models probed | {probed} |",
-             f"| **Working now** | **{share(working, probed)}** |"]
+             f"| Probes per model | {passes} |",
+             f"| **Answered at least once** | **{share(len(working), probed)}** |"]
     if probed < advertised:
         lines.append(f"| Not probed (limit) | {advertised - probed} |")
-    lines += [f"| Latency p50 / p90 / max | {ms(_pct(lats, 0.5))} / {ms(_pct(lats, 0.9))} "
-              f"/ {ms(max(lats) if lats else None)} |"]
-    if ttfts:
-        lines.append(f"| Time to first token p50 | {ms(_pct(ttfts, 0.5))} |")
-    stream_known = [r for r in ok_rows if r.get("stream_ok") is not None]
-    if stream_known:
-        lines.append(f"| Streaming works | "
-                     f"{share(sum(1 for r in stream_known if r['stream_ok']), len(stream_known))} |")
-    tools_known = [r for r in ok_rows if r.get("tools_ok") is not None]
-    if tools_known:
-        lines.append(f"| Tool calling works | "
-                     f"{share(sum(1 for r in tools_known if r['tools_ok']), len(tools_known))} |")
+    if passes > 1:
+        lines.append(f"| Answered every pass | {share(len(reliable), probed)} |")
+        if flaky:
+            lines.append(f"| Answered some passes only | {share(len(flaky), probed)} |")
+        lines.append(f"| Never answered | {share(len(down), probed)} |")
+    lines.append(f"| Latency p50 / p90 / max | {ms(_pct(medians, 0.5))} / {ms(_pct(medians, 0.9))} "
+                 f"/ {ms(max(medians) if medians else None)} |")
+    if ttft_medians:
+        lines.append(f"| Time to first token p50 | {ms(_pct(ttft_medians, 0.5))} |")
+    stream_n = sum(m["stream_n"] for m in working)
+    if stream_n:
+        lines.append(f"| Streaming works | {share(sum(m['stream_ok'] for m in working), stream_n)} |")
+    tools_n = sum(m["tools_n"] for m in working)
+    if tools_n:
+        lines.append(f"| Tool calling works | {share(sum(m['tools_ok'] for m in working), tools_n)} |")
 
-    failures: dict[str, int] = {}
-    for r in rows:
-        if not r.get("ok"):
-            k = _failure_class(r)
-            failures[k] = failures.get(k, 0) + 1
-    if failures:
+    if thin:
+        lines += ["", f"> ⚠ Evidence: {len(thin)} of {probed} models have fewer than {MIN_EVIDENCE} "
+                      "probes (marked `*`). Treat their rows as a snapshot, not a verdict."]
+
+    if down or flaky:
+        fails: dict[str, int] = {}
+        for m in models:
+            if m["fail"]:
+                fails[m["fail"]] = fails.get(m["fail"], 0) + 1
         lines += ["", "## Why models failed", "", "| reason | models |", "| --- | --- |"]
-        for k, n in sorted(failures.items(), key=lambda kv: (-kv[1], kv[0])):
+        for k, n in sorted(fails.items(), key=lambda kv: (-kv[1], kv[0])):
             lines.append(f"| {k} | {n} |")
+        if workers > 1 and any("429" in k for k in fails):
+            # Measured, not guessed: the same models that were flaky at 4 workers
+            # came back 5/5 and seconds faster when probed one at a time.
+            lines += ["", f"> ⚠ The 429s above may be this audit's own doing — it ran {workers} "
+                          "probes at a time and likely hit the gateway's rate limit. Rerun with "
+                          "`workers=1` before publishing a verdict."]
 
-    def sort_key(r):
-        lat = r.get("latency_ms")
-        return (not r.get("ok"), lat if isinstance(lat, (int, float)) else 1e12, r.get("model", ""))
+    def sort_key(m):
+        med = median(m["lats"]) if m["lats"] else None
+        return (-m["lower"], med if med is not None else 1e12, m["model"])
+
+    def result(m):
+        if m["ok"] == 0:
+            return f"down: {m['fail']}"
+        if m["n"] == 1:
+            return "ok"
+        if m["ok"] == m["n"]:
+            return "reliable"
+        return "flaky"
 
     lines += ["", "## Every model probed", "",
-              "| model | result | latency | ttft | stream | tools |",
-              "| --- | --- | --- | --- | --- | --- |"]
+              "| model | result | ok | full reply | first token | stream | tools |",
+              "| --- | --- | --- | --- | --- | --- | --- |"]
     yn = {True: "yes", False: "no", None: "-"}
-    for r in sorted(rows, key=sort_key):
-        result = "ok" if r.get("ok") else f"fail: {_failure_class(r)}"
-        lat = r.get("latency_ms") if r.get("ok") else None
-        lines.append(f"| `{r.get('model')}` | {result} | {ms(lat)} | {ms(r.get('ttft_ms'))} "
-                     f"| {yn.get(r.get('stream_ok'), '-')} | {yn.get(r.get('tools_ok'), '-')} |")
-    lines += ["", "> One probe per model is a snapshot, not a verdict: rerun the audit, or keep "
-                  "ModelLens probing, before drawing conclusions about a single model."]
+    for m in sorted(models, key=sort_key):
+        med = median(m["lats"]) if m["lats"] else None
+        ttft = median(m["ttfts"]) if m["ttfts"] else None
+        stream = yn.get(m["stream_ok"] > 0, "-") if m["stream_n"] else "-"
+        tools = yn.get(m["tools_ok"] > 0, "-") if m["tools_n"] else "-"
+        lines.append(f"| `{m['model']}`{' *' if m['n'] < MIN_EVIDENCE else ''} | {result(m)} "
+                     f"| {m['ok']}/{m['n']} | {ms(med)} | {ms(ttft)} | {stream} | {tools} |")
+    if thin:
+        lines += ["", f"`*` fewer than {MIN_EVIDENCE} probes — a snapshot, not a verdict."]
+    if passes > 1:
+        lines += ["", "Models are ordered by how certain their success rate is (95% lower "
+                      "bound), then by median latency — a model that answered every pass "
+                      "ranks above one that skipped some, however fast."]
+    else:
+        lines += ["", "> One probe per model is a snapshot, not a verdict: rerun the audit, or keep "
+                      "ModelLens probing, before drawing conclusions about a single model."]
+    # Latency and TTFT come from two different requests, so the first can be the
+    # smaller number; unlabelled, a reader takes it for a broken measurement.
+    lines += ["", "_\"full reply\" is the time to a complete non-streaming answer; "
+                  "\"first token\" is measured in a separate streaming request, so it can "
+                  "exceed it._"]
+    if workers > 1:
+        lines += ["", f"> Ran {workers} probes at a time. A gateway that rate-limits under "
+                      "concurrency shows 429s here that a sequential run would not: rerun with "
+                      "`workers=1` before blaming a model for being flaky."]
     return "\n".join(lines)
+
+
+AUDIT_MAX_PASSES = 10
 
 
 def tool_audit(ctx: Context, args: dict) -> str:
@@ -1440,6 +1525,7 @@ def tool_audit(ctx: Context, args: dict) -> str:
         return f"unknown or disabled endpoint: {endpoint}"
     limit = _clamp_int(args.get("limit"), AUDIT_DEFAULT_LIMIT, 1, PROBE_MAX_LIMIT)
     workers = _clamp_int(args.get("workers"), PROBE_WORKERS_DEFAULT, 1, PROBE_WORKERS_MAX)
+    passes = _clamp_int(args.get("passes"), 1, 1, AUDIT_MAX_PASSES)
     check_tools = _parse_bool(args.get("check_tools"))
     check_stream = _parse_bool(args.get("check_stream"), default=True)
     contains = (args.get("contains") or "").strip().lower()
@@ -1451,14 +1537,19 @@ def tool_audit(ctx: Context, args: dict) -> str:
         return f"{endpoint} advertises no models (or /models is unreachable)."
     advertised = len(models)
     targets = models[:limit]
-    if workers > 1:
-        from concurrent.futures import ThreadPoolExecutor
-        with ThreadPoolExecutor(max_workers=workers) as ex:
-            rows = list(ex.map(lambda m: _probe_one(ep, m, check_tools, check_stream), targets))
-    else:
-        rows = [_probe_one(ep, m, check_tools, check_stream) for m in targets]
+    rows: list[dict] = []
+    # Passes are interleaved: every model gets its first probe before any gets
+    # a second, so a rate-limit burst or a gateway hiccup lands on one pass, not
+    # on the tail of the list.
+    for _ in range(passes):
+        if workers > 1:
+            from concurrent.futures import ThreadPoolExecutor
+            with ThreadPoolExecutor(max_workers=workers) as ex:
+                rows.extend(ex.map(lambda m: _probe_one(ep, m, check_tools, check_stream), targets))
+        else:
+            rows.extend(_probe_one(ep, m, check_tools, check_stream) for m in targets)
     ctx.store.append(rows)  # the audit is evidence too: ranking and the proxy reuse it
-    return build_audit(endpoint, advertised, rows)
+    return build_audit(endpoint, advertised, rows, workers=workers)
 
 
 TOOLS = [
@@ -1517,6 +1608,8 @@ TOOLS = [
      "sensible); results are also recorded as probe history.",
      {"endpoint": "endpoint name to audit (optional when only one is configured)",
       "limit": f"max models to probe (default {AUDIT_DEFAULT_LIMIT})",
+      "passes": f"probes per model, interleaved (1-{AUDIT_MAX_PASSES}, default 1). "
+                f"Use >= {MIN_EVIDENCE} for a report you intend to publish",
       "contains": "substring filter on model id",
       "check_tools": "also test function calling (slower)",
       "check_stream": "also test streaming / TTFT (default on)",
@@ -1669,6 +1762,8 @@ def main() -> int:
     ap.add_argument("--contains", metavar="S", help="substring filter on model id")
     ap.add_argument("--model", metavar="M", help="probe exactly this model id")
     ap.add_argument("--endpoint", metavar="E", help="restrict to one endpoint name")
+    ap.add_argument("--passes", metavar="N", type=int,
+                    help=f"audit: probes per model (1-{AUDIT_MAX_PASSES}, default 1)")
     ap.add_argument("--check-tools", action="store_true", help="also test function calling")
     ap.add_argument("--no-stream", action="store_true",
                     help="skip the streaming/TTFT probe")
@@ -1693,7 +1788,7 @@ def main() -> int:
                          "write config.json or set MODELLENS_CONFIG\n")
     if args.once:
         tool_args: dict = {}
-        for key in ("limit", "workers", "contains", "model", "endpoint", "profile"):
+        for key in ("limit", "workers", "contains", "model", "endpoint", "profile", "passes"):
             val = getattr(args, key)
             if val is not None:
                 tool_args[key] = val
