@@ -5,6 +5,7 @@ config.json
 config.test.json
 audit.json
 audit-history.json
+audit-history.json.lock
 audit-run/
 out/
 .DS_Store
