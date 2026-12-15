@@ -297,6 +297,52 @@ time — the 429s were the audit hitting the gateway's rate limit, not the
 models failing. If you do raise `--workers`, the report says so and flags any
 429s next to the failure table.
 
+### Machine-readable output
+
+`audit` and `report` also emit JSON, so other tools can consume the measurement
+instead of parsing a markdown table:
+
+```bash
+modellens --config config.json --data history.json --once audit --endpoint gw \
+  --limit 100 --passes 2 --json > gw.json
+modellens --config config.json --data history.json --once report --json > report.json
+```
+
+Over MCP the same switch is `{"format": "json"}`. The shape is a contract — a
+router hook or a model-picker filter reads these keys:
+
+```json
+{
+  "schema": "modellens/audit@1",
+  "gateway": "gw",
+  "generated_at": "2026-12-16T00:00:00Z",
+  "workers": 1,
+  "summary": {
+    "advertised": 359, "probed": 359, "passes": 2,
+    "alive": 214, "alive_pct": 59.6,
+    "reliable": 199, "flaky": 15, "never": 145,
+    "latency_ms": {"p50": 1938.0, "p90": 8140.0, "max": 85200.0},
+    "ttft_ms": {"p50": 1133.0},
+    "stream": {"ok": 381, "known": 413},
+    "tools": {"ok": 0, "known": 0}
+  },
+  "failures": [{"reason": "bad request (400, model rejects the call)", "models": 47}],
+  "models": [
+    {"id": "vendor/model", "verdict": "reliable", "probes": 2, "ok": 2,
+     "success_lower": 34.2, "median_ms": 1062.5, "ttft_ms": 453.0,
+     "stream_ok": true, "tools_ok": null, "fail": null, "low_evidence": true}
+  ]
+}
+```
+
+- `verdict` is one of `reliable` (answered every probe), `flaky` (some) or
+  `down` (none).
+- `success_lower` is the 95% Wilson lower bound on success — sort a router by
+  it, not by the raw rate, or a single lucky probe wins.
+- `low_evidence` marks fewer than 5 probes. Treat those rows as a snapshot.
+- `report --json` uses `schema: modellens/report@1` and carries the full
+  `build_ranking` rows (`score`, `success_rate`, `verdict`, `p95_latency_ms`, …).
+
 ### Published audits
 
 Real reports, run against real catalogs with the command above:

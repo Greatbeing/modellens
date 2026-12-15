@@ -1225,5 +1225,99 @@ class ReportUnitsTest(unittest.TestCase):
         self.assertNotIn("4×", text)  # 4 probe rows would be the old, wrong count
 
 
+class JsonOutputTest(unittest.TestCase):
+    """The JSON is the artifact other projects consume, so pin its contract.
+
+    A router hook or a model-picker filter reads these fields; a rename here
+    silently breaks them, which is why the schema tag and key names are tested.
+    """
+
+    @staticmethod
+    def _r(model, ok, lat=None, status=200):
+        return {"endpoint": "gw", "model": model, "ok": ok,
+                "status": 200 if ok else status, "latency_ms": lat,
+                "ttft_ms": None, "stream_ok": None, "tools_ok": None}
+
+    def rows(self):
+        return ([self._r("steady", True, 400.0)] * 2
+                + [self._r("shaky", True, 100.0), self._r("shaky", False, status=429)]
+                + [self._r("dead", False, status=404)] * 2)
+
+    def test_schema_and_shape(self):
+        d = M.build_audit_json("gw", 3, self.rows(), generated_at="T")
+        self.assertEqual(d["schema"], M.AUDIT_JSON_SCHEMA)
+        self.assertEqual(d["gateway"], "gw")
+        self.assertEqual(d["generated_at"], "T")
+        for key in ("advertised", "probed", "passes", "alive", "alive_pct",
+                    "reliable", "flaky", "never", "latency_ms", "ttft_ms",
+                    "stream", "tools"):
+            self.assertIn(key, d["summary"])
+
+    def test_verdicts_and_counts_fold_per_model(self):
+        d = M.build_audit_json("gw", 3, self.rows(), generated_at="T")
+        by_id = {m["id"]: m for m in d["models"]}
+        self.assertEqual(by_id["steady"]["verdict"], "reliable")
+        self.assertEqual(by_id["shaky"]["verdict"], "flaky")
+        self.assertEqual(by_id["dead"]["verdict"], "down")
+        self.assertEqual(by_id["shaky"]["probes"], 2)
+        self.assertEqual(by_id["shaky"]["ok"], 1)
+        self.assertEqual(by_id["dead"]["fail"], "not found (404)")
+        self.assertEqual(d["summary"]["probed"], 3)
+        self.assertEqual(d["summary"]["alive"], 2)      # steady + shaky
+        self.assertEqual(d["summary"]["reliable"], 1)
+        self.assertEqual(d["summary"]["flaky"], 1)
+        self.assertEqual(d["summary"]["never"], 1)
+
+    def test_models_are_sorted_by_confidence_then_name(self):
+        d = M.build_audit_json("gw", 3, self.rows(), generated_at="T")
+        self.assertEqual([m["id"] for m in d["models"]][0], "steady")
+        lowers = [m["success_lower"] for m in d["models"]]
+        self.assertEqual(lowers, sorted(lowers, reverse=True))
+
+    def test_thin_evidence_is_flagged(self):
+        d = M.build_audit_json("gw", 1, [self._r("one", True, 10.0)], generated_at="T")
+        self.assertTrue(d["models"][0]["low_evidence"])
+        self.assertLess(d["models"][0]["probes"], M.MIN_EVIDENCE)
+
+    def test_failure_breakdown_is_per_model(self):
+        d = M.build_audit_json("gw", 3, self.rows(), generated_at="T")
+        reasons = {f["reason"]: f["models"] for f in d["failures"]}
+        self.assertEqual(reasons["not found (404)"], 1)
+        self.assertEqual(reasons["quota / rate limit (429)"], 1)
+
+    def test_empty_run_is_valid_json_not_an_exception(self):
+        d = M.build_audit_json("gw", 0, [], generated_at="T")
+        self.assertEqual(d["summary"]["probed"], 0)
+        self.assertEqual(d["models"], [])
+        self.assertIsNone(d["summary"]["latency_ms"]["p50"])
+
+    def test_json_is_parseable_end_to_end(self):
+        out = json.loads(json.dumps(M.build_audit_json("gw", 3, self.rows(),
+                                                       generated_at="T")))
+        self.assertEqual(len(out["models"]), 3)
+
+    def test_report_json_carries_the_ranking(self):
+        ctx = M.Context("", os.path.join(tempfile.mkdtemp(), "h.json"))
+        ctx.endpoints = [M.Endpoint({"name": "e", "base_url": "http://e/v1"})]
+        ctx.store.append([row(True, 200, 100.0, model="m1")])
+        with mock.patch.object(M, "discover_models_detailed",
+                               side_effect=lambda ep, timeout=20: [{"id": "m1", "pricing": {}}]):
+            ranking = M.build_ranking(ctx.store, ctx.endpoints)
+        d = M.build_report_json(ctx, ranking)
+        self.assertEqual(d["schema"], M.REPORT_JSON_SCHEMA)
+        self.assertEqual(d["endpoints"][0]["name"], "e")
+        self.assertEqual(d["models"][0]["id"], "e/m1")
+        self.assertEqual(d["probes"], 1)
+
+    def test_format_switch_is_understood_both_ways(self):
+        self.assertTrue(M._want_json({"format": "json"}))
+        self.assertTrue(M._want_json({"format": "JSON"}))
+        self.assertTrue(M._want_json({"json": True}))
+        self.assertTrue(M._want_json({"json": "true"}))
+        self.assertFalse(M._want_json({}))
+        self.assertFalse(M._want_json({"format": "markdown"}))
+        self.assertFalse(M._want_json({"json": "false"}))
+
+
 if __name__ == '__main__':
     unittest.main()

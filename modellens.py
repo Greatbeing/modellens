@@ -297,6 +297,18 @@ def discover_models(ep: Endpoint) -> list[str]:
 # Probing
 # --------------------------------------------------------------------------
 
+def _want_json(args: dict) -> bool:
+    """Machine-readable output requested?
+
+    ``format`` accepts "json" (the documented switch); ``json`` accepts the
+    boolean MCP clients send. Both are honoured so `--json` on the CLI and
+    `{"json": true}` over MCP reach the same code path.
+    """
+    if (args.get("format") or "").strip().lower() == "json":
+        return True
+    return _parse_bool(args.get("json"))
+
+
 def _parse_bool(val, default: bool = False) -> bool:
     """Booleans as MCP clients actually send them.
 
@@ -1327,8 +1339,30 @@ def tool_recommend(ctx: Context, args: dict) -> str:
     return "\n".join(lines)
 
 
+REPORT_JSON_SCHEMA = "modellens/report@1"
+
+
+def build_report_json(ctx: "Context", ranking: list[dict]) -> dict:
+    """Ranking as data: what `report` prints, minus the prose."""
+    verdicts: dict[str, int] = {}
+    for r in ranking:
+        verdicts[r["verdict"]] = verdicts.get(r["verdict"], 0) + 1
+    return {
+        "schema": REPORT_JSON_SCHEMA,
+        "generated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "version": SERVER_VERSION,
+        "endpoints": [{"name": e.name, "base_url": e.base_url}
+                      for e in ctx.endpoints if e.enabled],
+        "probes": len(ctx.store.rows),
+        "verdicts": verdicts,
+        "models": ranking,
+    }
+
+
 def tool_report(ctx: Context, args: dict) -> str:
     ranking = build_ranking(ctx.store, ctx.endpoints)
+    if _want_json(args):
+        return json.dumps(build_report_json(ctx, ranking), ensure_ascii=False, indent=2)
     if not ranking:
         return "No models discovered yet."
     total = len(ranking)
@@ -1579,6 +1613,93 @@ def build_audit(endpoint: str, advertised: int, rows: list[dict],
     return "\n".join(lines)
 
 
+AUDIT_JSON_SCHEMA = "modellens/audit@1"
+
+
+def _audit_verdict(m: dict) -> str:
+    """One word a consumer can branch on, matching the report's result column."""
+    if m["ok"] == 0:
+        return "down"
+    if m["ok"] == m["n"]:
+        return "reliable"
+    return "flaky"
+
+
+def build_audit_json(endpoint: str, advertised: int, rows: list[dict],
+                     generated_at: str | None = None, workers: int = 1) -> dict:
+    """The same measurement as build_audit(), as data instead of prose.
+
+    This is the artifact other projects consume — a router hook, a model-picker
+    filter or a dataset needs the numbers, not a markdown table. ``schema``,
+    the key names and the verdict vocabulary are the contract: changing them
+    breaks consumers, so bump the schema tag if they must move.
+    """
+    if generated_at is None:
+        generated_at = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    models = _audit_models(rows)
+    probed = len(models)
+    passes = max((m["n"] for m in models), default=0)
+    working = [m for m in models if m["ok"] > 0]
+    reliable = [m for m in models if m["ok"] == m["n"]]
+    flaky = [m for m in models if 0 < m["ok"] < m["n"]]
+    down = [m for m in models if m["ok"] == 0]
+    medians = [median(m["lats"]) for m in working if m["lats"]]
+    ttft_medians = [median(m["ttfts"]) for m in working if m["ttfts"]]
+    stream_known = sum(m["stream_n"] for m in working)
+    tools_known = sum(m["tools_n"] for m in working)
+
+    def num(v):
+        return None if v is None else round(float(v), 1)
+
+    fails: dict[str, int] = {}
+    for m in models:
+        if m["fail"]:
+            fails[m["fail"]] = fails.get(m["fail"], 0) + 1
+
+    out_models = []
+    for m in sorted(models, key=lambda x: (-x["lower"], x["model"])):
+        out_models.append({
+            "id": m["model"],
+            "verdict": _audit_verdict(m),
+            "probes": m["n"],
+            "ok": m["ok"],
+            # 95% Wilson lower bound on success: the number to sort a router by.
+            "success_lower": num(m["lower"]),
+            "median_ms": num(median(m["lats"]) if m["lats"] else None),
+            "ttft_ms": num(median(m["ttfts"]) if m["ttfts"] else None),
+            "stream_ok": (m["stream_ok"] > 0) if m["stream_n"] else None,
+            "tools_ok": (m["tools_ok"] > 0) if m["tools_n"] else None,
+            "fail": m["fail"],
+            "low_evidence": m["n"] < MIN_EVIDENCE,
+        })
+
+    return {
+        "schema": AUDIT_JSON_SCHEMA,
+        "gateway": endpoint,
+        "generated_at": generated_at,
+        "workers": workers,
+        "summary": {
+            "advertised": advertised,
+            "probed": probed,
+            "passes": passes,
+            "alive": len(working),
+            "alive_pct": num(len(working) / probed * 100.0) if probed else 0.0,
+            "reliable": len(reliable),
+            "flaky": len(flaky),
+            "never": len(down),
+            "latency_ms": {"p50": num(_pct(medians, 0.5)),
+                           "p90": num(_pct(medians, 0.9)),
+                           "max": num(max(medians)) if medians else None},
+            "ttft_ms": {"p50": num(_pct(ttft_medians, 0.5))},
+            "stream": {"ok": sum(m["stream_ok"] for m in working), "known": stream_known},
+            "tools": {"ok": sum(m["tools_ok"] for m in working), "known": tools_known},
+        },
+        "failures": [{"reason": k, "models": n}
+                     for k, n in sorted(fails.items(), key=lambda kv: (-kv[1], kv[0]))],
+        "models": out_models,
+    }
+
+
 AUDIT_MAX_PASSES = 10
 
 
@@ -1604,7 +1725,13 @@ def tool_audit(ctx: Context, args: dict) -> str:
     if contains:
         models = [m for m in models if contains in m.lower()]
     if not models:
-        return _discovery_failure(ep) or f"{endpoint} advertises no models."
+        why = _discovery_failure(ep) or f"{endpoint} advertises no models."
+        if _want_json(args):
+            # A consumer must get JSON even when the run could not start, or it
+            # parses a prose sentence as data.
+            return json.dumps({"schema": AUDIT_JSON_SCHEMA, "gateway": endpoint,
+                               "error": why}, ensure_ascii=False, indent=2)
+        return why
     advertised = len(models)
     targets = models[:limit]
     rows: list[dict] = []
@@ -1619,6 +1746,9 @@ def tool_audit(ctx: Context, args: dict) -> str:
         else:
             rows.extend(_probe_one(ep, m, check_tools, check_stream) for m in targets)
     ctx.store.append(rows)  # the audit is evidence too: ranking and the proxy reuse it
+    if _want_json(args):
+        return json.dumps(build_audit_json(endpoint, advertised, rows, workers=workers),
+                          ensure_ascii=False, indent=2)
     return build_audit(endpoint, advertised, rows, workers=workers)
 
 
@@ -1664,19 +1794,21 @@ TOOLS = [
      {"profile": "fast | cheap | capable (optional, default = capable)"},
      tool_recommend),
     ("report",
-     "Return the whole picture as a markdown report: endpoints, verdict counts, top models by "
-     "score, and the full per-model table. Read-only scoring plus live read-only /models "
-     "discovery (no inference, no token cost). Use to inspect or share overall gateway health "
-     "(e.g. paste into a STATUS.md).",
-     {},
-     tool_report),
+    "Return the whole picture as a markdown report: endpoints, verdict counts, top models by "
+    "score, and the full per-model table. Read-only scoring plus live read-only /models "
+    "discovery (no inference, no token cost). Use to inspect or share overall gateway health "
+    "(e.g. paste into a STATUS.md). Set format=json for the machine-readable equivalent "
+    "(schema modellens/report@1) that other tools can consume.",
+    {"format": "output format: markdown (default) or json"},
+    tool_report),
     ("audit",
      "Health-check ONE gateway end to end: discover every model it advertises, probe each "
      "once with a REAL completion, and return a shareable markdown report — how many "
      "advertised models actually work, latency p50/p90, streaming and tool-call support, and "
-     "why the rest failed. Side effects: one billed completion per model (keep limit "
-     "sensible); results are also recorded as probe history.",
-     {"endpoint": "endpoint name to audit (optional when only one is configured)",
+    "why the rest failed. Side effects: one billed completion per model (keep limit "
+    "sensible); results are also recorded as probe history.",
+    {"endpoint": "endpoint name to audit (optional when only one is configured)",
+    "format": "output format: markdown (default) or json (schema modellens/audit@1)",
       "limit": f"max models to probe (default {AUDIT_DEFAULT_LIMIT})",
       "passes": f"probes per model, interleaved (1-{AUDIT_MAX_PASSES}, default 1). "
                 f"Use >= {MIN_EVIDENCE} for a report you intend to publish",
@@ -1841,6 +1973,9 @@ def main() -> int:
                     help="recommend profile: fast | cheap | capable")
     ap.add_argument("--all", action="store_true",
                     help="ranking: also list untested models")
+    ap.add_argument("--json", action="store_true",
+                    help="emit machine-readable JSON instead of markdown "
+                         "(audit, report) — the schema other tools consume")
     args = ap.parse_args()
     # Reports go to files and pipes; a Windows console code page would mangle
     # the non-ASCII characters in them (e.g. "—" came out as "��").
@@ -1868,6 +2003,8 @@ def main() -> int:
             tool_args["check_stream"] = False
         if args.all:
             tool_args["all"] = True
+        if args.json:
+            tool_args["format"] = "json"
         return run_once(ctx, args.once, tool_args)
     return serve(ctx)
 

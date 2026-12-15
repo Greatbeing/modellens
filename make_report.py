@@ -82,8 +82,17 @@ def main():
     os.makedirs(os.path.dirname(args.out) or ".", exist_ok=True)
     with open(args.out, "w", encoding="utf-8") as fh:
         fh.write("\n".join(lines))
+    # The machine-readable twin, written next to the prose. Everything downstream
+    # (the gh-pages API, the badge, the dataset, LiteLLM) reads this, never the
+    # markdown — parsing a table to get a success rate is how consumers break.
+    json_out = os.path.splitext(args.out)[0] + ".json"
+    with open(json_out, "w", encoding="utf-8") as fh:
+        json.dump(M.build_audit_json(ep.name, len(models), rows),
+                  fh, ensure_ascii=False, indent=2)
+        fh.write("\n")
     print(json.dumps({"models": len(models), "passes": passes, "never": len(never),
-                      "always": len(always), "flaky": len(flaky)}), file=sys.stderr)
+                      "always": len(always), "flaky": len(flaky),
+                      "json": json_out}), file=sys.stderr)
 
 
 if __name__ == "__main__":
