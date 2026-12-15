@@ -130,7 +130,9 @@ measured. Any OpenAI-compatible gateway works without a preset (plain entry).
 | `siliconflow` | `https://api.siliconflow.cn/v1` | `SILICONFLOW_API_KEY` |
 | `deepinfra` | `https://api.deepinfra.com/v1/openai` | `DEEPINFRA_API_KEY` |
 | `groq` | `https://api.groq.com/openai/v1` | `GROQ_API_KEY` |
-| `opendesign-go` | `https://amr-link.open-design.ai/v1` | `OPENDESIGN_API_KEY` |
+| [`opendesign-go`](https://go.open-design.ai/?utm_source=affiliate&utm_medium=creator&utm_campaign=affiliate_evergreen&utm_content=aff_038&ref=d3f2ddeaef9e4c35979f48f0b744a653) | `https://amr-link.open-design.ai/v1` | `OPENDESIGN_API_KEY` |
+
+> Need an `OPENDESIGN_API_KEY`? Sign up at [OpenDesign Go](https://go.open-design.ai/?utm_source=affiliate&utm_medium=creator&utm_campaign=affiliate_evergreen&utm_content=aff_038&ref=d3f2ddeaef9e4c35979f48f0b744a653) for one OpenAI-compatible key covering 100+ models.
 
 ```json
 {
