@@ -227,6 +227,7 @@ Then restart `dsh web`. Verified: the server runs as a child process of
 | `ranking` | Quality ranking from recorded history |
 | `recommend` | Best model for a profile: `fast` (≥90% success) \| `cheap` (zero-priced if advertised) \| `capable` |
 | `report` | The whole picture as markdown |
+| `audit` | One endpoint end to end: every advertised model probed, a shareable health report (`passes` for multi-round evidence — see [Audit a gateway](#audit-a-gateway)) |
 
 `ranking` / `recommend` / `report` score from recorded history but also do a
 live read-only `GET /models` on each endpoint (no inference, no token cost).
@@ -304,7 +305,9 @@ Real reports, run against real catalogs with the command above:
   718 real completions (2 passes each), 60% answered at least once.
 
 The point of publishing these is that anyone can rerun them: same tool, same
-passes, same scoring, and the gateway's catalog is the only input.
+passes, same scoring, and the gateway's catalog is the only input. Catalogs move
+— that gateway advertised 359 models when the audit ran and 356 a couple of hours
+later — so each report describes the set it actually probed, not today's list.
 
 ## How it scores
 

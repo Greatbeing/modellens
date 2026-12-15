@@ -44,10 +44,13 @@ def main():
     flaky = [m for m in models if 0 < ok.get(m, 0) < per.get(m, 0)]
     rate = len(ok) / len(models) * 100 if models else 0
 
-    fails = collections.Counter()
-    for r in rows:
-        if not r.get("ok"):
-            fails[M._failure_class(r)] += 1
+    # Counted per MODEL (not per probe row: "92 bad requests" next to
+    # "145 / 359" mixed two units in one table) and with the very same folding
+    # the body table uses, so the two can never disagree. Duplicating that logic
+    # here already produced "31 models" in the header and 32 in the table,
+    # because the two tie-breaks differed.
+    folded = M._audit_models(rows)
+    fails = collections.Counter(m["fail"] for m in folded if m["fail"])
 
     lines = [
         f"# {args.title}: {len(models)} models advertised, "
@@ -64,7 +67,7 @@ def main():
         f"| Answered some passes only | {len(flaky)} |",
     ]
     if fails:
-        top = ", ".join(f"{n}× {k}" for k, n in fails.most_common(3))
+        top = ", ".join(f"{k}: {n} models" for k, n in fails.most_common(3))
         lines.append(f"| Most common failure | {top} |")
     lines += [
         "",

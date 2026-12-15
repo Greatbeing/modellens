@@ -1170,5 +1170,60 @@ class DeadlinesTest(unittest.TestCase):
                 M._probe_one(ep, "m", False, True)
 
 
+class FailureClassTest(unittest.TestCase):
+    """Statuses that carry a meaning of their own must not read as 'other'."""
+
+    def test_payment_required_is_named(self):
+        # 26 of 359 models on a real gateway only ever returned 402.
+        self.assertEqual(M._failure_class({"status": 402}),
+                         "payment required (402, plan needed)")
+
+    def test_removed_model_is_named(self):
+        self.assertEqual(M._failure_class({"status": 410}), "removed (410, model gone)")
+
+    def test_known_classes_unchanged(self):
+        cases = {404: "not found (404)", 429: "quota / rate limit (429)",
+                 401: "auth (401)", 403: "auth (403)",
+                 0: "timeout / cancelled", 502: "server error (502)",
+                 200: "bad response (200 but unusable)"}
+        for status, want in cases.items():
+            self.assertEqual(M._failure_class({"status": status}), want, status)
+
+    def test_unknown_status_still_falls_back(self):
+        self.assertEqual(M._failure_class({"status": 418}), "other (418)")
+
+
+class ReportUnitsTest(unittest.TestCase):
+    """The report header is in models; its failure counts must be too.
+
+    The first published audit said "92x bad request" next to "145 / 359", where
+    92 was probe rows (47 models) and 145 was models — two units in one table.
+    """
+
+    def test_failure_counts_are_models_not_probe_rows(self):
+        import subprocess
+        td = tempfile.mkdtemp()
+        cfg = os.path.join(td, "c.json")
+        data = os.path.join(td, "h.json")
+        out = os.path.join(td, "r.md")
+        with open(cfg, "w", encoding="utf-8") as fh:
+            json.dump({"endpoints": [{"name": "gw", "base_url": "http://gw/v1"}]}, fh)
+        rows = []
+        for _ in range(2):  # two probes each, as a real 2-pass audit writes them
+            rows.append({"model": "a", "endpoint": "gw", "ok": False, "status": 400})
+            rows.append({"model": "b", "endpoint": "gw", "ok": False, "status": 400})
+            rows.append({"model": "c", "endpoint": "gw", "ok": True, "status": 200})
+        with open(data, "w", encoding="utf-8") as fh:
+            json.dump({"version": 1, "rows": rows}, fh)
+        subprocess.run([sys.executable, "make_report.py", "--data", data,
+                        "--config", cfg, "--out", out, "--title", "T"],
+                       check=True, capture_output=True, cwd=os.path.dirname(
+                           os.path.dirname(os.path.abspath(__file__))))
+        with open(out, encoding="utf-8") as fh:
+            text = fh.read()
+        self.assertIn("bad request (400, model rejects the call): 2 models", text)
+        self.assertNotIn("4×", text)  # 4 probe rows would be the old, wrong count
+
+
 if __name__ == '__main__':
     unittest.main()

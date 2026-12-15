@@ -1401,6 +1401,10 @@ def _failure_class(row: dict) -> str:
     status = row.get("status")
     if status == 404:
         return "not found (404)"
+    if status == 410:
+        return "removed (410, model gone)"
+    if status == 402:
+        return "payment required (402, plan needed)"
     if status == 429:
         return "quota / rate limit (429)"
     if status in (401, 403):
