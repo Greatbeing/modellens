@@ -1,0 +1,84 @@
+#!/usr/bin/env python3
+"""Turn an audit history into a publishable report: a short finding, then the tables.
+
+The tables come from modellens.build_audit() so a published report is exactly what
+the CLI prints. The finding on top is computed from the same rows — no hand-written
+numbers, and nothing that a reader could not re-derive by rerunning the audit.
+
+    python make_report.py --data audit-history.json --config audit.json \
+        --out audits/magpie-2026-12.md --title "Magpie, December 2026"
+"""
+import argparse
+import collections
+import json
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import modellens as M  # noqa: E402
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--data", default="audit-history.json")
+    ap.add_argument("--config", default="audit.json")
+    ap.add_argument("--out", required=True)
+    ap.add_argument("--title", default="Magpie")
+    args = ap.parse_args()
+
+    ctx = M.Context(args.config, args.data)
+    ep = [e for e in ctx.endpoints if e.enabled][0]
+    models = M.discover_models(ep)
+    rows = [r for r in M.Store(args.data).rows if r.get("model") in set(models)]
+    if not rows:
+        sys.exit("no probe rows for this endpoint in " + args.data)
+
+    per = collections.Counter(r["model"] for r in rows)
+    passes = max(per.values())
+    ok = collections.Counter(r["model"] for r in rows if r.get("ok"))
+    never = [m for m in models if ok.get(m, 0) == 0]
+    always = [m for m in models if ok.get(m, 0) == per.get(m, 1) and per.get(m, 0)]
+    flaky = [m for m in models if 0 < ok.get(m, 0) < per.get(m, 0)]
+    rate = len(ok) / len(models) * 100 if models else 0
+
+    fails = collections.Counter()
+    for r in rows:
+        if not r.get("ok"):
+            fails[M._failure_class(r)] += 1
+
+    lines = [
+        f"# {args.title}: {len(models)} models advertised, "
+        f"{rate:.0f}% answered at least once",
+        "",
+        f"{len(models)} models listed, {len(rows)} real completions "
+        f"({passes} per model, sequential). "
+        f"**{len(never)} models never answered a single request.**",
+        "",
+        "| | |",
+        "| --- | --- |",
+        f"| Never answered | {len(never)} / {len(models)} |",
+        f"| Answered every pass | {len(always)} |",
+        f"| Answered some passes only | {len(flaky)} |",
+    ]
+    if fails:
+        top = ", ".join(f"{n}× {k}" for k, n in fails.most_common(3))
+        lines.append(f"| Most common failure | {top} |")
+    lines += [
+        "",
+        "A model that never answers is the expensive failure: it is in the catalog,",
+        "so clients route to it, and every request to it is a dead end.",
+        "",
+        "---",
+        "",
+        M.build_audit(ep.name, len(models), rows, workers=1),
+        "",
+    ]
+    os.makedirs(os.path.dirname(args.out) or ".", exist_ok=True)
+    with open(args.out, "w", encoding="utf-8") as fh:
+        fh.write("\n".join(lines))
+    print(json.dumps({"models": len(models), "passes": passes, "never": len(never),
+                      "always": len(always), "flaky": len(flaky)}), file=sys.stderr)
+
+
+if __name__ == "__main__":
+    main()

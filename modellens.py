@@ -52,6 +52,11 @@ SERVER_VERSION = "0.2.5"
 PROBE_PROMPT = "Reply with exactly: OK"
 PROBE_MAX_TOKENS = 512
 PROBE_TIMEOUT = 90
+# A per-read socket timeout is not a deadline: a gateway that sends an SSE
+# keep-alive every 30s resets it forever, and the audit hangs mid-catalog
+# (observed on a real 359-model run, stuck 18+ minutes on one model). This caps
+# the whole streaming probe in wall-clock time.
+PROBE_SSE_DEADLINE_S = 45
 PROBE_WORKERS_DEFAULT = 1  # sequential by default: concurrent probes can self-induce 429s
 PROBE_WORKERS_MAX = 16     # hard ceiling: workers=500 would be a thread storm
 PROBE_MAX_LIMIT = 200      # ceiling for probe limit; a negative would slice backwards
@@ -423,8 +428,14 @@ def _probe_stream_sse(ep: Endpoint, model: str) -> dict:
     t0 = time.monotonic()
     ttft_ms = None
     chunks = 0
+    timed_out = False
     try:
         for raw_line in resp:
+            if time.monotonic() - t0 > PROBE_SSE_DEADLINE_S:
+                # Keep-alives can extend a per-read timeout indefinitely; only
+                # wall-clock time can end a stream that never delivers a token.
+                timed_out = True
+                break
             line = raw_line.decode("utf-8", errors="replace").strip()
             if not line.startswith("data:"):
                 continue
@@ -462,6 +473,8 @@ def _probe_stream_sse(ep: Endpoint, model: str) -> dict:
         if chunks > 0:
             out["ok"] = True
             out["ttft_ms"] = round(ttft_ms, 1)
+        elif timed_out:
+            out["error"] = f"stream stalled past {PROBE_SSE_DEADLINE_S}s without a token"
         elif not out["error"]:
             out["error"] = "no token chunk received (gateway may not stream)"
     except Exception as exc:
@@ -1168,8 +1181,35 @@ def tool_list_models(ctx: Context, args: dict) -> str:
     return "\n".join(lines).rstrip()
 
 
+PROBE_HARD_DEADLINE_S = PROBE_TIMEOUT + PROBE_SSE_DEADLINE_S + 20
+
+
 def _probe_one(ep: Endpoint, model: str, check_tools: bool, check_stream: bool = True) -> dict:
-    row = probe_model(ep, model, check_stream=check_stream)
+    # Belt and braces: per-read timeouts bound a stalled socket, but a gateway
+    # that drips bytes resets them. One stuck model used to stall a whole
+    # catalog audit, so every probe also runs against a wall-clock deadline.
+    box: dict = {}
+
+    def work():
+        try:
+            box["row"] = probe_model(ep, model, check_stream=check_stream)
+        except BaseException as exc:  # noqa: BLE001 - surfaced as a row, never raised
+            box["exc"] = exc
+
+    th = threading.Thread(target=work, daemon=True)
+    th.start()
+    th.join(PROBE_HARD_DEADLINE_S)
+    if th.is_alive():
+        row = {"model": model, "endpoint": ep.name, "ok": False, "status": 0,
+               "latency_ms": (PROBE_HARD_DEADLINE_S * 1000.0),
+               "stream_ok": None, "tools_ok": None,
+               "error": f"probe exceeded {PROBE_HARD_DEADLINE_S}s (no response)",
+               "error_type": "timeout",
+               "probed_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
+    elif "exc" in box:
+        raise box["exc"]
+    else:
+        row = box["row"]
     if check_tools and row["ok"]:
         row["tools_ok"] = probe_tools(ep, model)
     mark = "ok" if row["ok"] else f"FAIL({row['status']})"

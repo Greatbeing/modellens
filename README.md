@@ -296,6 +296,16 @@ time — the 429s were the audit hitting the gateway's rate limit, not the
 models failing. If you do raise `--workers`, the report says so and flags any
 429s next to the failure table.
 
+### Published audits
+
+Real reports, run against real catalogs with the command above:
+
+- [audits/magpie-2026-12.md](audits/magpie-2026-12.md) — 359 models advertised,
+  5 passes each.
+
+The point of publishing these is that anyone can rerun them: same tool, same
+passes, same scoring, and the gateway's catalog is the only input.
+
 ## How it scores
 
 Every probe is a real request, so the numbers are evidence, not estimates.

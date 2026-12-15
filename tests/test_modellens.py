@@ -1114,5 +1114,61 @@ class RevenueIndependenceTest(unittest.TestCase):
             self._assert_clean(M.tool_ranking(ctx, {}))
 
 
+class DeadlinesTest(unittest.TestCase):
+    """A stuck probe must become a failure row, never a stalled audit.
+
+    Measured on a real 359-model run: one model opened the stream and then sent
+    keep-alives, which reset the 90s per-read socket timeout, so the audit sat
+    on it for 18+ minutes with no way out.
+    """
+
+    def test_sse_loop_stops_at_its_deadline(self):
+        class KeepAlive:
+            """Only comments/keep-alives: no token, so nothing else ends the loop."""
+
+            def __iter__(self):
+                while True:
+                    yield b": ping\n"
+
+            def close(self):
+                pass
+
+        ep = M.Endpoint({"name": "e", "base_url": "http://e/v1"})
+        with mock.patch.object(M, "_open_stream", return_value=(200, KeepAlive(), 1.0, None)), \
+             mock.patch.object(M, "PROBE_SSE_DEADLINE_S", 0):
+            res = M._probe_stream_sse(ep, "m")
+        self.assertFalse(res["ok"])
+        self.assertIn("stalled past", res["error"])
+
+    def test_probe_one_times_out_instead_of_hanging(self):
+        ep = M.Endpoint({"name": "e", "base_url": "http://e/v1"})
+
+        def slow(*a, **k):
+            time.sleep(5)
+            return {"ok": True}
+
+        with mock.patch.object(M, "probe_model", side_effect=slow), \
+             mock.patch.object(M, "PROBE_HARD_DEADLINE_S", 0.2):
+            row = M._probe_one(ep, "m", False, True)
+        self.assertFalse(row["ok"])
+        self.assertEqual(row["error_type"], "timeout")
+        self.assertEqual(row["status"], 0)
+        self.assertIn("exceeded", row["error"])
+
+    def test_probe_one_still_returns_a_normal_row(self):
+        ep = M.Endpoint({"name": "e", "base_url": "http://e/v1"})
+        good = {"model": "m", "endpoint": "e", "ok": True, "status": 200, "latency_ms": 5.0}
+        with mock.patch.object(M, "probe_model", return_value=dict(good)):
+            row = M._probe_one(ep, "m", False, True)
+        self.assertTrue(row["ok"])
+        self.assertEqual(row["status"], 200)
+
+    def test_probe_one_does_not_swallow_real_errors(self):
+        ep = M.Endpoint({"name": "e", "base_url": "http://e/v1"})
+        with mock.patch.object(M, "probe_model", side_effect=RuntimeError("boom")):
+            with self.assertRaises(RuntimeError):
+                M._probe_one(ep, "m", False, True)
+
+
 if __name__ == '__main__':
     unittest.main()
