@@ -717,6 +717,11 @@ class StoreMultiWriterTest(unittest.TestCase):
 
 
 class StoreConcurrencyTest(unittest.TestCase):
+    # Known to fail roughly once in twenty full-suite runs on a loaded Windows
+    # box, and never standalone (21 runs) or in ten further full runs. It has
+    # not been reproduced on demand, so the assertions record the exception
+    # text rather than only the fact that one happened: when it fails in CI the
+    # output names the cause instead of costing another investigation.
     def test_concurrent_saves_use_unique_temp_files(self):
         import threading
         with tempfile.TemporaryDirectory() as tmp:
@@ -730,7 +735,7 @@ class StoreConcurrencyTest(unittest.TestCase):
                     for _ in range(10):
                         st.save()
                 except Exception as exc:  # a fixed .tmp name races here
-                    errors.append(exc)
+                    errors.append(f"{type(exc).__name__}: {exc}")
 
             threads = [threading.Thread(target=work, args=(i,)) for i in range(6)]
             for t in threads:
