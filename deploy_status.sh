@@ -81,6 +81,7 @@ cat > "$WORKDIR/template.html" <<'EOF'
     <a class="btn s" href="https://pypi.org/project/modellens-mcp/">PyPI</a>
     <a class="btn s" href="https://github.com/Greatbeing/modellens#30-second-start">30-second start</a>
     <a class="btn s" href="https://github.com/Greatbeing/modellens#proxy-route-on-evidence">Routing proxy</a>
+    <a class="btn s" href="https://github.com/Greatbeing/modellens/blob/main/audits/magpie-2026-12.md">Gateway audit</a>
   </div>
   <div class="install">pip install modellens-mcp</div>
 </div></header>
