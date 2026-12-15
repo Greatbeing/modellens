@@ -487,6 +487,31 @@ class RequestShapeTest(unittest.TestCase):
                                  "messages": [{"role": "user", "content": "hi"}]})
         self.assertFalse(need.stream or need.tools or need.json_mode or need.vision)
 
+    def test_context_estimate_counts_tool_schemas_and_multibyte_text(self):
+        short = P.estimate_tokens({"messages": [{"role": "user", "content": "hi"}]})
+        tool_request = P.estimate_tokens({
+            "messages": [{"role": "user", "content": "hi"}],
+            "tools": [{"type": "function", "function": {
+                "name": "search", "parameters": {"description": "x" * 5000}}}],
+        })
+        cjk = P.estimate_tokens({"messages": [{"role": "user", "content": "界" * 3000}]})
+        self.assertGreater(tool_request, short + 1000)
+        self.assertGreater(cjk, short + 1000)
+
+    def test_context_reserves_requested_output(self):
+        prompt = {"messages": [{"role": "user", "content": "hello"}]}
+        without_output = P.need_from_body(prompt)
+        with_output = P.need_from_body({**prompt, "max_tokens": 4096})
+        self.assertEqual(with_output.ctx - without_output.ctx, 4096)
+        self.assertEqual(with_output.max_out, 4096)
+        self.assertEqual(with_output.input_ctx, without_output.input_ctx)
+
+    def test_output_reservation_is_not_double_charged_as_input(self):
+        cand = P.Cand("e", "m", 0, "healthy", 100, 100, None, 10, 0,
+                      {"input": 2.0, "output": 10.0}, {}, 10, 0)
+        need = P.Need(ctx=1100, input_ctx=100, max_out=1000)
+        self.assertAlmostEqual(P.estimate_cost(cand, need, 500), 0.0102)
+
 
 # --------------------------------------------------------------------------
 # End-to-end through the proxy

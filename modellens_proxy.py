@@ -354,25 +354,36 @@ class Need:
     tools: bool = False
     json_mode: bool = False
     vision: bool = False
-    ctx: int = 0
+    ctx: int = 0                     # estimated input + reserved output tokens
+    input_ctx: int = 0               # input-only estimate, used for cost math
     max_out: int = 0                 # client's max_tokens, 0 = unknown
     budget_usd: float | None = None  # per-request cost ceiling, None = none
 
 
 def estimate_tokens(body: dict) -> int:
-    """Cheap context estimate: characters / 3.5 + reply headroom."""
-    total = 0
-    for msg in body.get("messages") or []:
-        if not isinstance(msg, dict):
-            continue
-        content = msg.get("content")
-        if isinstance(content, str):
-            total += len(content)
-        elif isinstance(content, list):
-            for part in content:
-                if isinstance(part, dict) and isinstance(part.get("text"), str):
-                    total += len(part["text"])
-    return int(total / 3.5) + 256
+    """Conservatively estimate the *input* token footprint of an API request.
+
+    Counting only message text silently ignored tool schemas, JSON mode, names,
+    and non-text content. Serialize the request fields that consume context,
+    use UTF-8 bytes (not Python characters, which undercount CJK text), and add
+    25% headroom for tokenizer/provider framing differences. This is a gate
+    estimate, never a billing/tokenizer substitute. Images are represented by
+    their URL/metadata only, so callers must declare adequate context for
+    image-heavy requests.
+    """
+    context_fields = (
+        "messages", "tools", "functions", "tool_choice", "function_call",
+        "response_format", "system", "metadata",
+    )
+    payload = {key: body[key] for key in context_fields if key in body}
+    try:
+        encoded = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
+        byte_count = len(encoded.encode("utf-8"))
+    except (TypeError, ValueError):
+        byte_count = len(str(payload).encode("utf-8", errors="replace"))
+    # Roughly 3 bytes/token across mixed scripts, then add 25% safety margin
+    # and fixed room for role/message framing.
+    return int(byte_count / 3.0 * 1.25) + 256
 
 
 def need_from_body(body: dict) -> Need:
@@ -392,7 +403,10 @@ def need_from_body(body: dict) -> Need:
             break
     return Need(stream=bool(body.get("stream")), tools=tools,
                 json_mode="response_format" in body, vision=vision,
-                ctx=estimate_tokens(body), max_out=max_out)
+                # Context capacity must cover both the serialized prompt and
+                # the requested completion reservation, not merely the input.
+                ctx=estimate_tokens(body) + max_out,
+                input_ctx=estimate_tokens(body), max_out=max_out)
 
 
 def parse_budget(val) -> float | None:
@@ -416,7 +430,8 @@ def estimate_cost(cand: "Cand", need: Need, default_out: int) -> float | None:
     if not isinstance(p_in, (int, float)) or not isinstance(p_out, (int, float)):
         return None
     out = need.max_out or default_out
-    return (need.ctx * float(p_in) + out * float(p_out)) / 1_000_000.0
+    input_tokens = need.input_ctx or need.ctx
+    return (input_tokens * float(p_in) + out * float(p_out)) / 1_000_000.0
 
 
 def resolve_profile(model_field, header_profile, default: str) -> tuple[str, str | None]:
