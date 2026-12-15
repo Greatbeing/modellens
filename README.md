@@ -19,6 +19,7 @@ on measured evidence, not on a model list.
 [![MCP Registry](https://img.shields.io/badge/MCP%20Registry-io.github.Greatbeing%2Fmodellens-blue)](https://registry.modelcontextprotocol.io/servers/io.github.Greatbeing/modellens)
 [![Greatbeing/modellens MCP server](https://glama.ai/mcp/servers/Greatbeing/modellens/badges/score.svg)](https://glama.ai/mcp/servers/Greatbeing/modellens)
 [![Live status](https://img.shields.io/badge/status-live_probe_report-blue)](https://greatbeing.github.io/modellens/)
+[![Magpie gateway: models alive](https://img.shields.io/endpoint?url=https%3A%2F%2Fgreatbeing.github.io%2Fmodellens%2Fapi%2Fbadge%2Fmagpie.json)](https://greatbeing.github.io/modellens/api/gateways.json)
 
 **[Live status](https://greatbeing.github.io/modellens/)** ·
 **[30-second start](#30-second-start)** ·
@@ -354,6 +355,24 @@ The point of publishing these is that anyone can rerun them: same tool, same
 passes, same scoring, and the gateway's catalog is the only input. Catalogs move
 — that gateway advertised 359 models when the audit ran and 356 a couple of hours
 later — so each report describes the set it actually probed, not today's list.
+
+### Public API and badges
+
+The same numbers are served as static JSON, so another project can consume them
+without depending on anyone's uptime:
+
+| URL | What |
+|---|---|
+| [`api/gateways.json`](https://greatbeing.github.io/modellens/api/gateways.json) | every audited gateway, newest audit each |
+| [`api/<gateway>.json`](https://greatbeing.github.io/modellens/api/magpie.json) | one gateway's full audit (`modellens/audit@1`) |
+| [`api/badge/<gateway>.json`](https://greatbeing.github.io/modellens/api/badge/magpie.json) | shields.io endpoint payload |
+
+Drop a live health badge on any gateway or client README — the number is
+measured, and it updates when the audit is republished:
+
+```markdown
+![models alive](https://img.shields.io/endpoint?url=https%3A%2F%2Fgreatbeing.github.io%2Fmodellens%2Fapi%2Fbadge%2Fmagpie.json)
+```
 
 ## How it scores
 

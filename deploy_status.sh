@@ -129,6 +129,16 @@ EOF
 # .nojekyll to disable Jekyll processing
 touch "$REDIRECT_OUT"
 
+# --- 2b. publish the machine-readable API ---
+# The audit JSON at a stable URL is what lets another project (or a README badge)
+# consume the measurement. Static files: no server, no uptime dependency.
+PY="${PYTHON:-python3}"
+command -v "$PY" >/dev/null || PY=python
+if [[ -d "$ROOT/audits" ]]; then
+  ( cd "$ROOT" && "$PY" make_api.py --audits audits --out "$WORKDIR" ) \
+    || echo "warning: make_api failed; serving the page without api/" >&2
+fi
+
 # --- 3. push to gh-pages ---
 cd "$WORKDIR"
 git init -q
