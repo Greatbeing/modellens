@@ -45,7 +45,7 @@ from statistics import median
 
 PROTOCOL_VERSION = "2024-11-05"
 SERVER_NAME = "modellens"
-SERVER_VERSION = "0.2.4"
+SERVER_VERSION = "0.2.5"
 
 # How hard a probe pushes a model: enough to expose broken routing, cheap enough
 # to run often. A probe is a real request, so it costs a few tokens.
@@ -564,7 +564,7 @@ class Store:
     """JSON store of probe results, bounded to the last N rows per model.
 
     Safe with several threads AND several processes writing the same file (the
-    MCP server, the CLI batch, and the hosted x402 server all open one):
+    MCP server and the CLI batch both open one):
 
     * an RLock for threads, plus an advisory file lock for processes — the
       read-modify-write in append() would otherwise lose a whole probe batch
@@ -763,7 +763,7 @@ class Store:
         self.save()
 
     def refresh(self) -> bool:
-        """Pick up rows another process wrote (CLI batch, hosted server, ingest).
+        """Pick up rows another process wrote (CLI batch, another MCP server).
 
         A long-running server keeps its rows in memory; without this it would
         only ever see its own writes. Returns True when the file had changed.
@@ -777,8 +777,8 @@ class Store:
         """Keep the newest `keep` rows per (endpoint, model), preserving order.
 
         Selected by POSITION, not by re-sorting on probed_at: rows without a
-        timestamp (imported history, rows pushed by the worker, hand-edited
-        files) all compare equal, so sorting a newest-first bucket left the
+        timestamp (imported history, hand-edited files) all compare equal, so
+        sorting a newest-first bucket left the
         bucket permanently in reverse and every later trim evicted the middle
         of the history — 10 rows with keep=2 collapsed to [newest, oldest].
         """

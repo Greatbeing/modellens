@@ -32,14 +32,6 @@ jobs:
           python modellens.py --version
           python modellens.py --once ranking
 
-  worker:
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Worker scoring tests (node:test, zero deps)
-        run: node --test
-        working-directory: worker
-
   docker:
     # Builds and runs deploy/proxy.Dockerfile, because a Dockerfile that is
     # never executed is a guess: this catches a broken COPY, a missing console

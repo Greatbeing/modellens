@@ -3,22 +3,16 @@
   "name": "io.github.Greatbeing/modellens",
   "title": "ModelLens",
   "description": "See which models actually work: probe, rank and recommend across OpenAI-compatible gateways.",
-  "version": "0.2.4",
+  "version": "0.2.5",
   "repository": {
     "url": "https://github.com/Greatbeing/modellens",
     "source": "github"
   },
-  "remotes": [
-    {
-      "type": "streamable-http",
-      "url": "https://modellens.upto.workers.dev/mcp"
-    }
-  ],
   "packages": [
     {
       "registryType": "pypi",
       "identifier": "modellens-mcp",
-      "version": "0.2.4",
+      "version": "0.2.5",
       "transport": {
         "type": "stdio"
       },

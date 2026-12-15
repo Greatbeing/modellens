@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.5 - 2026-12-15
+
+### Removed
+- The paid hosted tier is gone: `server_x402.py`, the Cloudflare Worker (`worker/`), the x402 buyer guide, the MCPize submission doc and the two paid landing pages were deleted. ModelLens is a free, open-source local tool (CLI, MCP stdio server, routing proxy) and nothing in it takes payment.
+- `server.json` no longer advertises a remote endpoint; `worker` CI job and the leftover paid gitignore/dockerignore entries are gone.
+
+### Changed
+- README: replaced the pricing/hosted sections with an affiliate disclosure. Affiliate referral links remain as the only revenue and are labelled where they appear; measurement never reads revenue data.
+
 ## 0.2.4 - 2026-11-30
 
 ### Fixed

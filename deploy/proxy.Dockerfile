@@ -12,7 +12,7 @@
 
 FROM python:3.12-slim AS build
 WORKDIR /src
-# Only what the wheel needs; tests and the worker are not part of the runtime.
+# Only what the wheel needs; tests are not part of the runtime.
 COPY pyproject.toml README.md LICENSE modellens.py modellens_proxy.py ./
 RUN pip install --no-cache-dir --upgrade pip build \
  && python -m build --wheel --outdir /wheels

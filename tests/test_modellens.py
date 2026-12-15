@@ -167,7 +167,7 @@ class StoreTest(unittest.TestCase):
                          ["2026-01-01T00:00:03Z", "2026-01-01T00:00:04Z"])
 
     def test_trim_without_timestamps_keeps_the_newest_in_order(self):
-        # Rows pushed by the worker / imported by hand have no probed_at.
+        # Rows imported by hand have no probed_at.
         # Sorting a newest-first bucket on a missing key kept [newest, oldest]
         # and silently dropped the middle of the history.
         st = M.Store("", keep=2)
@@ -609,7 +609,7 @@ class ProtocolRobustnessTest(unittest.TestCase):
 
 
 class StoreMultiWriterTest(unittest.TestCase):
-    """The CLI, the MCP server and the hosted x402 server share one history file."""
+    """The CLI and the MCP server share one history file."""
 
     def test_two_instances_do_not_lose_each_others_rows(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -24,8 +24,7 @@ on measured evidence, not on a model list.
 **[30-second start](#30-second-start)** ·
 **[MCP server](#run-as-an-mcp-server)** ·
 **[Routing proxy](#proxy-route-on-evidence)** ·
-**[How it scores](#how-it-scores)** ·
-**[中文](LANDING_ZH.md)**
+**[How it scores](#how-it-scores)**
 
 </div>
 
@@ -158,22 +157,20 @@ details only. Affiliate links are welcome for any gateway that runs a referral
 programme, as long as each one is labelled: a table where only one vendor is
 monetised reads as an ad slot, not a list.
 
-## How ModelLens makes money
+## Affiliate disclosure
 
-Two ways, and neither touches the numbers:
+Some gateway links in this README are affiliate links: if you sign up through
+one, the gateway pays ModelLens a referral commission. They are labelled where
+they appear. You pay nothing extra; the project earns on a choice you were
+already making.
 
-- **Referral links (affiliate).** Some gateway links are affiliate links: if you
-  sign up through one, the gateway pays ModelLens a commission. They are labelled
-  `Affiliate link` where they appear. You pay nothing extra; the project earns on
-  a choice you were already making.
-- **Paid audits / monitoring** (when offered). A gateway can pay for a deeper
-  report. It is published as measured.
+ModelLens is free and open source; it has no paid tier, no hosted service and no
+subscription. Affiliate links are the only revenue.
 
 The rule that makes this work: **measurement is independent of revenue.** Scoring,
-ranking, routing and audit output never read revenue data. No gateway, paying or
-not, gets a higher score, a better position or a softer write-up. If a gateway
-that pays measures worse than one that does not, the report says so — that is the
-only reason the report is worth reading.
+ranking, routing and audit output never read revenue data. No gateway gets a
+higher score, a better position or a softer write-up because of a referral
+relationship.
 
 What ModelLens will not do: paid placement in rankings, undisclosed affiliate
 links, or edits to a measured result at a partner's request.
@@ -256,30 +253,6 @@ failure with the reason — a status code alone is not evidence.
 time-to-first-token (TTFT); `stream_ok` means the SSE stream delivered at least
 one real token chunk and contained no error event.
 
-### Hosted / paid (x402, USDC on Base)
-
-A hosted endpoint runs the same tools over MCP streamable-HTTP and charges
-per call with [x402](https://x402.org) — agents pay gasless USDC on Base, no
-accounts or API keys:
-
-- Endpoint: `https://modellens.upto.workers.dev/mcp`
-- Manifest: `/.well-known/x402` (payTo address, prices, facilitator)
-- Prices: `list_models` free · `ranking`/`recommend` $0.01 · `report` $0.02
-  `probe` ($0.05, real upstream requests) needs a probe backend set via `BACKEND_MCP`;
-  the hosted worker does not offer it, so its tool list shows the four tools above.
-
-An unpaid paid-tool call returns `HTTP 402` + `PAYMENT-REQUIRED`; the agent
-signs an EIP-3009 USDC transfer and retries with `X-PAYMENT`, the facilitator
-verifies the signature, the tool runs, and only then is the payment settled —
-so a call that fails on our side (bad arguments, unknown model, upstream 5xx)
-never costs the caller money. A successful call returns `PAYMENT-RESPONSE`.
-Self-host the same server anywhere with `python3 server_x402.py`;
-`X402_PAY_TO` (your receiving address) is **required** — the server refuses to
-start without it rather than quietly paying a hardcoded address. Hosted-mode
-caps: `X402_MAX_PROBE_LIMIT` (default 20) and `X402_MAX_PROBE_WORKERS`
-(default 4) clamp what a paid caller can ask for, and browsers get CORS
-headers plus an `OPTIONS` preflight on `/mcp`.
-
 Verdicts: `healthy` (≥95% success, <3 s median) · `mixed` · `unreliable`
 (≥30% cancelled) · `quota_blocked` (all 429) · `auth_error` (all 401/403 — a
 key/permission problem, not a flaky model) · `dead` (all 404) · `failing` (0%
@@ -303,7 +276,6 @@ first token, streaming and tool-call support), a failure breakdown (404, 429,
 auth, 5xx, timeouts, unusable 200s) and every probed model. Each probe is one
 real, billed completion, so set `--limit` to what you are willing to spend.
 Results are also saved as probe history, so `ranking` and the proxy reuse them.
-The hosted x402 server does not offer `audit`; run it locally.
 
 ### A report you intend to publish
 
@@ -383,8 +355,8 @@ The lucky model is faster, but the proven one ranks first. Rows with fewer
 than 5 probes are also flagged `low_evidence`.
 
 History is kept per model (newest 200 probes) in `history.json`, so rankings
-improve as you use it. One file can be shared by several writers — the CLI, the
-MCP server and the hosted x402 server coordinate through an advisory file lock
+improve as you use it. One file can be shared by several writers — the CLI and the
+MCP server coordinate through an advisory file lock
 and merge on write, so a concurrent probe batch is never clobbered; a history
 file that cannot be parsed is copied aside as `history.json.corrupt-<ts>`
 instead of being overwritten.
@@ -548,13 +520,13 @@ recommendation, markdown report, MCP stdio transport, CLI.
 
 Roadmap: OpenAI-compatible `/v1/models` only for now; Anthropic and Gemini
 transports, richer per-token cost accounting across more gateway field shapes,
-alerting webhooks, and a hosted multi-team version.
+alerting webhooks, and broader gateway coverage.
 
 ---
 
 ## License
 
-MIT. Use it, ship it, charge for your own hosted version.
+MIT. Use it, ship it, fork it.
 
 ---
 
@@ -597,22 +569,6 @@ python -m unittest discover -s tests -v
 
 `tests/test_modellens.py` covers scoring, verdicts, p95, the history store,
 recommendations, discovery/pricing parsing, response validation, the streaming
-probe, argument parsing and the MCP wire protocol; `tests/test_server_x402.py`
-exercises the hosted server over real HTTP and proves the payment ordering
-(verify → execute → settle). CI runs the same suite on Python 3.9 and 3.12 on
+probe, argument parsing and the MCP wire protocol; `tests/test_proxy.py` covers
+the routing proxy end to end. CI runs the suite on Python 3.9 through 3.13 on
 every push and PR.
-
-The hosted Cloudflare Worker (`worker/`) serves the read-only tools from KV; its
-scoring is kept in lock-step with `modellens.py` (median latency, cancellation =
-status 0/499, score 0 on 0% success, same verdicts including `auth_error` /
-`failing`, grouping per endpoint+model). `worker/test/scoring.test.mjs` pins the
-scoring and `worker/test/http.test.mjs` the HTTP layer (CORS, error hygiene,
-ingest auth, payment ordering). Run `node --test` in `worker/`. Deploying
-the worker requires `wrangler secret put INGEST_SECRET`; the secret is not
-committed (and any value previously committed must be rotated).
-
-## Hosted / paid
-
-- Hosted landing page: [`LANDING_EN.md`](LANDING_EN.md)
-- MCP server listing (MCPize): [`MCPIZE_SUBMISSION.md`](MCPIZE_SUBMISSION.md)
-- x402 buyer guide: [`X402_BUYER_GUIDE.md`](X402_BUYER_GUIDE.md)
