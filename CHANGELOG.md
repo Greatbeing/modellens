@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.6 - 2026-12-15
+
+### Added
+- `audits/magpie-2026-12.md`: first published gateway audit — 359 models advertised, 718 real completions (2 passes each), 60% answered at least once. `audit_catalog.py` walks a whole catalog in resumable passes (`audit` caps at 200 models per call); `make_report.py` adds a computed finding header to the build_audit tables.
+
+### Fixed
+- Streaming probes are bounded by a 45s wall-clock deadline (`PROBE_SSE_DEADLINE_S`) and `_probe_one` by a hard watchdog: a gateway that sends SSE keep-alives forever could stall an audit indefinitely (observed: 18+ min on one model). A stalled probe is now a timeout row.
+
 ## 0.2.5 - 2026-12-15
 
 ### Removed

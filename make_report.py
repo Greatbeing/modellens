@@ -28,8 +28,11 @@ def main():
 
     ctx = M.Context(args.config, args.data)
     ep = [e for e in ctx.endpoints if e.enabled][0]
-    models = M.discover_models(ep)
-    rows = [r for r in M.Store(args.data).rows if r.get("model") in set(models)]
+    # The catalog at audit time — not a fresh discovery: gateways add and drop
+    # models between the run and the write-up (this one went 359 -> 356 in 2h),
+    # and the report must describe the set that was actually probed.
+    rows = M.Store(args.data).rows
+    models = sorted({r.get("model") for r in rows if r.get("model")})
     if not rows:
         sys.exit("no probe rows for this endpoint in " + args.data)
 

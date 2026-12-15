@@ -301,7 +301,7 @@ models failing. If you do raise `--workers`, the report says so and flags any
 Real reports, run against real catalogs with the command above:
 
 - [audits/magpie-2026-12.md](audits/magpie-2026-12.md) — 359 models advertised,
-  5 passes each.
+  718 real completions (2 passes each), 60% answered at least once.
 
 The point of publishing these is that anyone can rerun them: same tool, same
 passes, same scoring, and the gateway's catalog is the only input.
