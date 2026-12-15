@@ -25,7 +25,8 @@ on measured evidence, not on a model list.
 **[30-second start](#30-second-start)** ·
 **[MCP server](#run-as-an-mcp-server)** ·
 **[Routing proxy](#proxy-route-on-evidence)** ·
-**[How it scores](#how-it-scores)**
+**[How it scores](#how-it-scores)** ·
+**[Integrations](#integrations)**
 
 </div>
 
@@ -373,6 +374,17 @@ measured, and it updates when the audit is republished:
 ```markdown
 ![models alive](https://img.shields.io/endpoint?url=https%3A%2F%2Fgreatbeing.github.io%2Fmodellens%2Fapi%2Fbadge%2Fmagpie.json)
 ```
+
+## Integrations
+
+ModelLens is most useful where a model list is trusted and shown to a person.
+
+| Integration | What it does | Status |
+|---|---|---|
+| **[Open WebUI Pipe](integrations/openwebui/)** | Fronts a gateway in Open WebUI and lists only the models an audit measured as alive — in a live run, 356 advertised models became 215 visible. Fails open: an unreachable audit shows everything rather than emptying the picker. | ready |
+| **JSON API** | [`api/gateways.json`](https://greatbeing.github.io/modellens/api/gateways.json) and [`api/<gateway>.json`](https://greatbeing.github.io/modellens/api/magpie.json) — anything that routes models can read them | live |
+| **Badge** | A measured health badge for any gateway README (see above) | live |
+| **MCP** | `audit` / `report` over MCP with `format=json` | live |
 
 ## How it scores
 
