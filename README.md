@@ -132,7 +132,11 @@ measured. Any OpenAI-compatible gateway works without a preset (plain entry).
 | `groq` | `https://api.groq.com/openai/v1` | `GROQ_API_KEY` |
 | [`opendesign-go`](https://go.open-design.ai/?utm_source=affiliate&utm_medium=creator&utm_campaign=affiliate_evergreen&utm_content=aff_038&ref=d3f2ddeaef9e4c35979f48f0b744a653) | `https://amr-link.open-design.ai/v1` | `OPENDESIGN_API_KEY` |
 
-> Need an `OPENDESIGN_API_KEY`? Sign up at [OpenDesign Go](https://go.open-design.ai/?utm_source=affiliate&utm_medium=creator&utm_campaign=affiliate_evergreen&utm_content=aff_038&ref=d3f2ddeaef9e4c35979f48f0b744a653) for one OpenAI-compatible key covering 100+ models.
+> **Affiliate link.** Signing up for OpenDesign Go through the link above earns
+> ModelLens a referral commission, at no extra cost to you. It buys nothing
+> else: the preset is not a measurement input, and a gateway that pays earns no
+> rank, no score adjustment and no softer write-up. See
+> [How ModelLens makes money](#how-modellens-makes-money).
 
 ```json
 {
@@ -149,9 +153,30 @@ modellens --config config.json --data history.json --once list_models
 ```
 
 Entries override any preset field (`name`, `base_url`, `api_key`, `enabled`);
-unknown presets without a `base_url` are skipped. Preset lists are accepted as
-additions only when they keep this table vendor-neutral — one vendor per PR
-turns the list into an ad slot, and will be declined.
+unknown presets without a `base_url` are skipped. Preset entries stay connection
+details only. Affiliate links are welcome for any gateway that runs a referral
+programme, as long as each one is labelled: a table where only one vendor is
+monetised reads as an ad slot, not a list.
+
+## How ModelLens makes money
+
+Two ways, and neither touches the numbers:
+
+- **Referral links (affiliate).** Some gateway links are affiliate links: if you
+  sign up through one, the gateway pays ModelLens a commission. They are labelled
+  `Affiliate link` where they appear. You pay nothing extra; the project earns on
+  a choice you were already making.
+- **Paid audits / monitoring** (when offered). A gateway can pay for a deeper
+  report. It is published as measured.
+
+The rule that makes this work: **measurement is independent of revenue.** Scoring,
+ranking, routing and audit output never read revenue data. No gateway, paying or
+not, gets a higher score, a better position or a softer write-up. If a gateway
+that pays measures worse than one that does not, the report says so — that is the
+only reason the report is worth reading.
+
+What ModelLens will not do: paid placement in rankings, undisclosed affiliate
+links, or edits to a measured result at a partner's request.
 
 ## Run as an MCP server
 

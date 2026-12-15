@@ -124,11 +124,38 @@ test('ingest is closed when the secret is unset', async () => {
 });
 
 test('paid tool without payment returns 402 with a challenge', async () => {
+  const e = env();
+  await e.DATA.put('history', JSON.stringify({ rows: [] }));
   const res = await worker.fetch(mcpReq({
     jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'probe', arguments: {} },
-  }), env());
+  }), e);
   assert.equal(res.status, 402);
   assert.ok(res.headers.get('PAYMENT-REQUIRED'));
+});
+
+test('a paid tool with no snapshot is never charged', async () => {
+  // Empty KV: ranking has nothing to answer with, so 402-then-settle would be
+  // taking $0.01 for "no probe history yet".
+  const order = [];
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    const u = String(url);
+    if (u.endsWith('/verify')) order.push('verify');
+    if (u.endsWith('/settle')) order.push('settle');
+    return Response.json({ isValid: true, success: true });
+  };
+  try {
+    const res = await worker.fetch(mcpReq({
+      jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'ranking', arguments: {} },
+    }, { 'X-PAYMENT': PAYLOAD }), env());
+    const body = await res.json();
+    assert.equal(body.error.code, -32002);
+    assert.match(body.error.message, /Nothing was charged/);
+    assert.deepEqual(order, [], 'no facilitator call at all');
+    assert.equal(res.status, 200);
+  } finally {
+    globalThis.fetch = origFetch;
+  }
 });
 
 test('probe authorization outlives the call; quick tools stay short', () => {

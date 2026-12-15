@@ -26,6 +26,7 @@ import unittest
 import urllib.error
 import urllib.request
 from http.server import ThreadingHTTPServer
+from types import SimpleNamespace
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, REPO)
@@ -256,6 +257,26 @@ class PaymentFlowTest(unittest.TestCase):
         self.assertIn("probe result", body)
         self.assertEqual(order, ["verify", "execute", "settle"])
         self.assertIn("PAYMENT-RESPONSE", hd)
+
+    def test_paid_tool_with_no_evidence_is_never_charged(self):
+        # ranking/recommend/report answer from probe history. With none, the old
+        # flow verified, settled and returned "No models discovered yet." — taking
+        # money for an empty answer.
+        S = self.S
+        calls = []
+        S.facilitator = lambda path, body: calls.append(path) or {"isValid": True}
+        S._tool_fn = lambda name: (lambda ctx, args: "No models discovered yet.")
+        orig = S.CTX
+        S.CTX = SimpleNamespace(store=SimpleNamespace(rows=[]), endpoints=orig.endpoints)
+        try:
+            st, _, body = self._paid_call(name="ranking")
+        finally:
+            S.CTX = orig
+        self.assertEqual(calls, [])            # no verify, no settle
+        self.assertEqual(st, 200)
+        err = json.loads(body)["error"]
+        self.assertEqual(err["code"], -32002)
+        self.assertIn("Nothing was charged", err["message"])
 
     def test_tool_failure_does_not_settle(self):
         S = self.S

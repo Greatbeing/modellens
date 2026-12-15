@@ -338,7 +338,7 @@ function parseLimit(v, dflt, cap) {
 
 async function toolListModels(env, args) {
   const raw = await env.DATA.get('models');
-  if (!raw) return 'no model snapshot yet (the backend pushes one every 2h)';
+  if (!raw) return 'no model snapshot yet: nothing has been ingested into this worker (POST /ingest with X-Ingest-Secret).';
   const snap = JSON.parse(raw);
   const pattern = (args.contains || '').trim().toLowerCase();
   let models = snap.models || [];
@@ -444,6 +444,11 @@ async function toolProbe(env, args) {
 const FREE_TOOLS = { list_models: toolListModels, ranking: toolRanking, recommend: toolRecommend, report: toolReport };
 const PAID_TOOLS = { probe: toolProbe };
 
+// Paid tools whose answer comes from KV. With an empty KV they have nothing to
+// say, and charging $0.01-$0.02 to return "no probe history yet" is taking
+// money for nothing — the same rule that already stops a failed tool settling.
+const NEEDS_SNAPSHOT = { ranking: 'history', recommend: 'history', report: 'history' };
+
 // probe only exists when a backend is configured: with BACKEND_MCP unset it
 // cannot run, so it must not be advertised as a $0.05 tool.
 function listedTools(env) {
@@ -487,6 +492,12 @@ async function handleMcp(env, req, msg) {
     // "unknown tool" as a successful result made a typo look like an answer.
     if (!FREE_TOOLS[name] && !PAID_TOOLS[name]) {
       return jsonrpcError(id, -32602, `unknown tool: ${name}`);
+    }
+    const needs = NEEDS_SNAPSHOT[name];
+    if (needs && !(await env.DATA.get(needs))) {
+      return jsonrpcError(id, -32002,
+        `no snapshot yet: nothing has been ingested into this worker, so ${name} has no data. ` +
+        'Nothing was charged.');
     }
     const price = PRICES[name] || 0;
 
@@ -601,7 +612,7 @@ export default {
       return Response.json({ ok: true, server: 'modellens-x402-worker', version: '0.2.4' });
     }
 
-    // ingest: being pushes history + models snapshots
+    // ingest: the CLI pushes history + models snapshots here
     if (url.pathname === '/ingest' && req.method === 'POST') {
       const secret = env.INGEST_SECRET;
       const provided = req.headers.get('X-Ingest-Secret') || '';

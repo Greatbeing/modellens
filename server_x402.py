@@ -96,6 +96,9 @@ CTX = ml.Context(os.environ.get("MODELLENS_CONFIG", ""), os.environ.get("MODELLE
 MAX_BODY = 1_000_000  # bytes; a JSON-RPC call is tiny, cap to avoid memory abuse
 
 
+SNAPSHOT_TOOLS = {"ranking", "recommend", "report"}  # answers come from probe history
+
+
 def _hosted_tools():
     # Only tools with an explicit price are exposed. A tool missing from PRICES
     # would otherwise be served as free: `audit` probes up to 100 models with
@@ -374,6 +377,16 @@ class Handler(BaseHTTPRequestHandler):
                 return
             price = int(PRICES.get(name, "0"))
             resource = self._resource()
+            # A paid tool with no evidence behind it has nothing to sell. Asking
+            # for payment and settling $0.01-$0.02 to answer "No models
+            # discovered yet." is taking money for nothing.
+            if price > 0 and name in SNAPSHOT_TOOLS and not CTX.store.rows:
+                self._json(200, {"jsonrpc": "2.0", "id": mid,
+                                 "error": {"code": -32002,
+                                           "message": f"no snapshot yet: this server has no probe "
+                                                      f"history, so {name} has no data. "
+                                                      f"Nothing was charged."}})
+                return
             if price > 0:
                 xpay = self.headers.get("X-PAYMENT") or self.headers.get("X-Payment")
                 # probe runs real upstream requests, so its authorization must
