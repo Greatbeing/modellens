@@ -36,7 +36,7 @@ on measured evidence, not on a model list.
 | 🧪 **Probe** | Real completions: latency, success, cancellation, streaming TTFT, tool calls |
 | 📊 **Rank** | Success on its 95% lower bound, so thin evidence never tops the table |
 | 🧭 **Route** | OpenAI-compatible proxy: `model: "auto"` goes to the best measured model, with failover, circuit breaker and cost ceiling |
-| 🪶 **Zero deps** | Python 3.9+ standard library only. MCP over stdio, CLI, Docker, systemd |
+| 🪶 **Zero deps** | Python 3.9+ standard library only. MCP over stdio, CLI, Docker, systemd. (The optional plugins in [`integrations/`](integrations/) run *inside* other apps and use those apps' libraries.) |
 
 ## 30-second start
 
@@ -382,6 +382,7 @@ ModelLens is most useful where a model list is trusted and shown to a person.
 | Integration | What it does | Status |
 |---|---|---|
 | **[Open WebUI Pipe](integrations/openwebui/)** | Fronts a gateway in Open WebUI and lists only the models an audit measured as alive — in a live run, 356 advertised models became 215 visible. Fails open: an unreachable audit shows everything rather than emptying the picker. | ready |
+| **[LiteLLM](integrations/litellm/)** | Generates a `model_list` containing only models that answered. LiteLLM health-checks what you configured; this decides what to configure. | ready |
 | **JSON API** | [`api/gateways.json`](https://greatbeing.github.io/modellens/api/gateways.json) and [`api/<gateway>.json`](https://greatbeing.github.io/modellens/api/magpie.json) — anything that routes models can read them | live |
 | **Badge** | A measured health badge for any gateway README (see above) | live |
 | **MCP** | `audit` / `report` over MCP with `format=json` | live |
