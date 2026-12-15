@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.7 - 2026-12-15
+
+### Fixed
+- `audit` / `report` name HTTP 402 (`payment required (402, plan needed)`) and 410 (`removed (410, model gone)`) instead of filing them under `other`. On a real 359-model gateway 402 was the third largest failure class (25 models needing a paid plan).
+- The published audit's failure counts are per model, matching the table they summarise; the header previously mixed probe rows (92) with models (145 / 359) in one table.
+
+### Changed
+- `STATUS.md` is generated from the full catalog audit (718 probes, 1 untested) instead of a 40-probe hand run (319 untested). README lists `audit` in the MCP tools table.
+
 ## 0.2.6 - 2026-12-15
 
 ### Added
