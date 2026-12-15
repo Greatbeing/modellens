@@ -63,3 +63,38 @@ jobs:
           python -m pip install --upgrade modellens-mcp
           modellens --once ranking --help >/dev/null 2>&1 || true
           python -c "import modellens; print('installed modellens', modellens.SERVER_VERSION)"
+
+  registry:
+    # The MCP registry is the listing every MCP client reads, and it was five
+    # versions stale (0.1.3) because publishing it was a manual step nobody
+    # remembered. OIDC makes it automatic: `github-oidc` proves this workflow
+    # runs in Greatbeing/modellens, which is what the io.github.Greatbeing/
+    # namespace requires — no long-lived token, nothing to rotate.
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write   # github-oidc authentication
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install mcp-publisher
+        env:
+          VERSION: v1.8.33
+          # Published sha256 for mcp-publisher_linux_amd64.tar.gz. A release
+          # asset is an unauthenticated download; pinning the digest means a
+          # swapped binary cannot run here.
+          SHA256: 826bc9bcb14468966d32860c3009b1f47457ada2a07315d33e7a48efebb423d2
+        run: |
+          set -euo pipefail
+          curl -fsSL -o /tmp/mcp.tar.gz \
+            "https://github.com/modelcontextprotocol/registry/releases/download/${VERSION}/mcp-publisher_linux_amd64.tar.gz"
+          echo "${SHA256}  /tmp/mcp.tar.gz" | sha256sum -c -
+          tar -xzf /tmp/mcp.tar.gz -C /usr/local/bin mcp-publisher
+          mcp-publisher --help >/dev/null
+      - name: Publish server.json
+        run: |
+          set -euo pipefail
+          mcp-publisher login github-oidc
+          # skip-existing: re-running a release must not fail when the same
+          # version is already active in the registry.
+          mcp-publisher publish --skip-existing

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.8 - 2026-12-16
+
+### Added
+- `--json` (or `format=json` over MCP) for `audit` and `report`: the measurement as data instead of prose, so a router hook, a model-picker filter or a dataset can consume it without parsing markdown. Schemas `modellens/audit@1` and `modellens/report@1`; the audit's per-model `success_lower` (95% Wilson bound) is the field to sort a router by, and `verdict` is `reliable` / `flaky` / `down`. An audit that cannot run returns JSON with an `error` field rather than a sentence.
+- `make_report.py` writes a `.json` twin beside each published audit.
+
+### Changed
+- README documents the JSON shape as a contract other projects depend on.
+
 ## 0.2.7 - 2026-12-15
 
 ### Fixed
