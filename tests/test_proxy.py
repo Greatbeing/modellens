@@ -454,6 +454,12 @@ class SelectionTest(unittest.TestCase):
         self.assertIsNone(P.explore_pick([a, b], cfg, roll=0.0))
 
 
+class CredentialForwardingTest(unittest.TestCase):
+    def test_client_bearer_forwarding_is_opt_in(self):
+        self.assertFalse(P.ProxyConfig({}).forward_client_auth)
+        self.assertTrue(P.ProxyConfig({"forward_client_auth": True}).forward_client_auth)
+
+
 class RequestShapeTest(unittest.TestCase):
     def test_resolve_profile(self):
         self.assertEqual(P.resolve_profile("auto:fast", None, "capable"),
@@ -550,6 +556,13 @@ class RoutingE2ETest(ProxyHarness):
         # median wins on the tie-break - the important part is that it routed.
         self.assertIn(self.selected(headers), ("fast", "slow"))
         self.assertEqual(self.header(headers, "X-Modellens-Profile"), "capable")
+
+    def test_client_bearer_is_not_sent_to_upstream_by_default(self):
+        status, _, _ = self.request(
+            {"model": "auto", "messages": [{"role": "user", "content": "hi"}]},
+            headers={"Authorization": "Bearer caller-secret"})
+        self.assertEqual(status, 200)
+        self.assertEqual(Upstream.calls[-1]["auth"], "Bearer modellens")
 
     def test_pinned_model_passes_through_untouched(self):
         status, headers, _ = self.chat(model="slow")

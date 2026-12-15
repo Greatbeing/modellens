@@ -94,7 +94,10 @@ class ProxyConfig:
         self.deny = [str(p) for p in (raw.get("deny") or [])]
         self.allow = [str(p) for p in (raw.get("allow") or [])]
         self.admin_token = str(raw.get("admin_token") or "")
-        self.forward_client_auth = bool(raw.get("forward_client_auth", True))
+        # Never forward a caller's bearer token to a different configured
+        # provider by default. Endpoint credentials are the routing authority;
+        # forwarding client auth is an explicit compatibility opt-in.
+        self.forward_client_auth = bool(raw.get("forward_client_auth", False))
         probe = raw.get("probe") or {}
         self.probe_enabled = bool(probe.get("enabled", False))
         self.probe_interval_s = float(probe.get("interval_s", 900))

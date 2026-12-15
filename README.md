@@ -445,6 +445,11 @@ the decision without calling any upstream — the safe way to try it in producti
 
 Behaviour worth knowing:
 
+- **Caller credentials are not forwarded across providers by default.** Each
+  endpoint uses its configured `api_key` (or the local-gateway placeholder).
+  Set `proxy.forward_client_auth: true` only when every configured endpoint is
+  intentionally meant to receive the caller's bearer token; otherwise a token
+  sent to the proxy could be disclosed to a different provider during routing.
 - **Failover only before the first byte.** After bytes reach the client a retry
   would duplicate output and the token bill, so the error is surfaced instead.
 - **A 4xx is never retried** and never recorded as a model failure: it is the
