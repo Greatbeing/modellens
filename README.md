@@ -121,59 +121,14 @@ python3 modellens.py --config config.json --data history.json --once ranking
 
 ## Configure
 
-```json
-{
-  "endpoints": [
-    {"name": "magpie",  "base_url": "http://127.0.0.1:3425/v1", "api_key": ""},
-    {"name": "openai",  "base_url": "https://api.openai.com/v1", "api_key": "sk-..."},
-    {"name": "ollama",  "base_url": "http://127.0.0.1:11434/v1"}
-  ]
-}
-```
+`config.json` lists one or more OpenAI-compatible endpoints: `name`, `base_url`, an
+optional `api_key`, an optional `models` filter and `enabled`. Optional presets only
+prefill the URL and key environment variable — they never affect scoring or routing.
+Any OpenAI-compatible gateway works without one.
 
-`api_key` may be empty for a localhost gateway. `models` optionally filters the
-advertised list; `enabled: false` disables an endpoint without deleting it.
+Full options and presets: [docs/configuration.md](docs/configuration.md).
 
-### Optional endpoint presets
-
-A preset only prefills `name`, `base_url` and the `api_key` environment variable —
-nothing else. Presets get no scoring, ranking or routing preference of any kind:
-every gateway is probed by the same rules and the numbers are published as
-measured. Any OpenAI-compatible gateway works without a preset (plain entry).
-
-| preset | base URL | API key env |
-|---|---|---|
-| `openrouter` | `https://openrouter.ai/api/v1` | `OPENROUTER_API_KEY` |
-| `siliconflow` | `https://api.siliconflow.cn/v1` | `SILICONFLOW_API_KEY` |
-| `deepinfra` | `https://api.deepinfra.com/v1/openai` | `DEEPINFRA_API_KEY` |
-| `groq` | `https://api.groq.com/openai/v1` | `GROQ_API_KEY` |
-| [`opendesign-go`](https://go.open-design.ai/?utm_source=affiliate&utm_medium=creator&utm_campaign=affiliate_evergreen&utm_content=aff_038&ref=d3f2ddeaef9e4c35979f48f0b744a653) | `https://amr-link.open-design.ai/v1` | `OPENDESIGN_API_KEY` |
-
-> **Affiliate link.** Signing up for OpenDesign Go through the link above earns
-> ModelLens a referral commission, at no extra cost to you. It buys nothing
-> else: the preset is not a measurement input, and a gateway that pays earns no
-> rank, no score adjustment and no softer write-up. See
-> [How ModelLens makes money](#how-modellens-makes-money).
-
-```json
-{
-  "endpoints": [
-    {"preset": "openrouter"},
-    {"preset": "opendesign-go", "enabled": false}
-  ]
-}
-```
-
-```bash
-export OPENROUTER_API_KEY="sk-..."
-modellens --config config.json --data history.json --once list_models
-```
-
-Entries override any preset field (`name`, `base_url`, `api_key`, `enabled`);
-unknown presets without a `base_url` are skipped. Preset entries stay connection
-details only. Affiliate links are welcome for any gateway that runs a referral
-programme, as long as each one is labelled: a table where only one vendor is
-monetised reads as an ad slot, not a list.
+---
 
 ## Affiliate disclosure
 
@@ -195,201 +150,28 @@ links, or edits to a measured result at a partner's request.
 
 ## Run as an MCP server
 
-Point any MCP client at it:
+Point any MCP client at `modellens` with `--config` and `--data`; six tools
+(`list_models`, `probe`, `ranking`, `recommend`, `report`, `audit`) are exposed over
+stdio. `audit` and `report` accept `format: "json"`.
 
-```json
-{
-  "mcpServers": {
-    "modellens": {
-      "command": "python3",
-      "args": ["/path/to/modellens.py",
-               "--config", "/path/to/config.json",
-               "--data",   "/path/to/history.json"]
-    }
-  }
-}
-```
-
-Works with Claude Desktop, Cursor, Windsurf, VS Code, and any other MCP client.
-
-### DeepSeek Harness
-
-Register it in the profile's `cordis.patch.yml` (note: a new entry needs
-`- insert:`, not a bare `- id:` — a bare one means "modify an existing entry"):
-
-```yaml
-- insert:
-    - id: modellens
-      name: "@deepseek-ai/dsh-mcp-client"
-      config:
-        serverName: "modellens"
-        transport: "stdio"
-        command: "python3"
-        args:
-          - "/data/workspace/modellens/modellens.py"
-          - "--config"
-          - "/data/workspace/modellens/config.json"
-          - "--data"
-          - "/data/workspace/modellens/history.json"
-```
-
-Then restart `dsh web`. Verified: the server runs as a child process of
-`dsh-web` (`pgrep -P $(systemctl --user show dsh-web -p MainPID)`).
-
-### Tools
-
-| Tool | What it does |
-|---|---|
-| `list_models` | What each endpoint advertises (optional substring filter) |
-| `probe` | Real requests: latency, success, streaming + TTFT, tool calls (`workers` optional) |
-| `ranking` | Quality ranking from recorded history |
-| `recommend` | Best model for a profile: `fast` (≥90% success) \| `cheap` (zero-priced if advertised) \| `capable` |
-| `report` | The whole picture as markdown |
-| `audit` | One endpoint end to end: every advertised model probed, a shareable health report (`passes` for multi-round evidence — see [Audit a gateway](#audit-a-gateway)) |
-
-`ranking` / `recommend` / `report` score from recorded history but also do a
-live read-only `GET /models` on each endpoint (no inference, no token cost).
-
-### Example
-
-```
-probe(limit=20, check_tools=true, check_stream=true)
-ranking(limit=10)
-recommend(profile="fast")
-```
-
-`probe(workers=4)` runs probes concurrently (faster, but see the honest notes:
-concurrency can self-induce 429s). Default is `workers=1` — sequential. `limit`
-and `workers` are clamped (1–200, 1–16): `limit=-5` would otherwise slice
-backwards and `workers=500` would fork 500 threads.
-
-A probe only counts as success when the response is an actual completion. An
-HTTP 200 that carries `{"error": ...}` (gateways wrap upstream failures like
-this), `choices: []`, empty content, or a non-JSON body is recorded as a
-failure with the reason — a status code alone is not evidence.
-
-`check_stream` (on by default) opens a real `stream: true` request and measures
-time-to-first-token (TTFT); `stream_ok` means the SSE stream delivered at least
-one real token chunk and contained no error event.
-
-Verdicts: `healthy` (≥95% success, <3 s median) · `mixed` · `unreliable`
-(≥30% cancelled) · `quota_blocked` (all 429) · `auth_error` (all 401/403 — a
-key/permission problem, not a flaky model) · `dead` (all 404) · `failing` (0%
-success from real errors such as 5xx/timeouts) · `stale` (not probed in the
-last 6 h — the evidence is too old to route on, so the model is never
-recommended) · `untested`.
+Client configuration, DeepSeek Harness registration and tool parameters:
+[docs/mcp-server.md](docs/mcp-server.md).
 
 ---
 
 ## Audit a gateway
 
-One command, one shareable report: how many of the models a gateway advertises
-actually answer right now, how fast, and why the rest fail.
+One command, one shareable report: how many advertised models actually answer, how
+fast, and why the rest fail.
 
 ```bash
 modellens --config config.json --data history.json --once audit --endpoint gw --limit 100 > audit.md
 ```
 
-The report has a summary (advertised vs. working, latency p50/p90/max, time to
-first token, streaming and tool-call support), a failure breakdown (404, 429,
-auth, 5xx, timeouts, unusable 200s) and every probed model. Each probe is one
-real, billed completion, so set `--limit` to what you are willing to spend.
-Results are also saved as probe history, so `ranking` and the proxy reuse them.
+Each probe is a real completion; `--passes` probes every model several times for a
+publishable snapshot. Flags, failure breakdown and the JSON schema: [docs/audit.md](docs/audit.md).
 
-### A report you intend to publish
-
-One probe per model is a snapshot: a single lucky reply is worth only ~21% under
-the Wilson scoring below. Pass `--passes` to probe each model several times —
-the passes are interleaved so a brief hiccup cannot land on one end of the list
-— and the report folds them per model, marking each `reliable`, `flaky` or
-`down` and ordering by how certain its success rate is:
-
-```bash
-modellens --config config.json --data history.json --once audit --endpoint gw --limit 100 --passes 5 > audit.md
-```
-
-Keep it sequential. Probes run one at a time by default, and that is the honest
-setting: in a real run, four models looked `flaky` with ~11 s medians at
-`--workers 4`, and came back `reliable 5/5` at 1–5 s when probed one at a
-time — the 429s were the audit hitting the gateway's rate limit, not the
-models failing. If you do raise `--workers`, the report says so and flags any
-429s next to the failure table.
-
-### Machine-readable output
-
-`audit` and `report` also emit JSON, so other tools can consume the measurement
-instead of parsing a markdown table:
-
-```bash
-modellens --config config.json --data history.json --once audit --endpoint gw \
-  --limit 100 --passes 2 --json > gw.json
-modellens --config config.json --data history.json --once report --json > report.json
-```
-
-Over MCP the same switch is `{"format": "json"}`. The shape is a contract — a
-router hook or a model-picker filter reads these keys:
-
-```json
-{
-  "schema": "modellens/audit@1",
-  "gateway": "gw",
-  "generated_at": "2026-12-16T00:00:00Z",
-  "workers": 1,
-  "summary": {
-    "advertised": 359, "probed": 359, "passes": 2,
-    "alive": 214, "alive_pct": 59.6,
-    "reliable": 199, "flaky": 15, "never": 145,
-    "latency_ms": {"p50": 1938.0, "p90": 8140.0, "max": 85200.0},
-    "ttft_ms": {"p50": 1133.0},
-    "stream": {"ok": 381, "known": 413},
-    "tools": {"ok": 0, "known": 0}
-  },
-  "failures": [{"reason": "bad request (400, model rejects the call)", "models": 47}],
-  "models": [
-    {"id": "vendor/model", "verdict": "reliable", "probes": 2, "ok": 2,
-     "success_lower": 34.2, "median_ms": 1062.5, "ttft_ms": 453.0,
-     "stream_ok": true, "tools_ok": null, "fail": null, "low_evidence": true}
-  ]
-}
-```
-
-- `verdict` is one of `reliable` (answered every probe), `flaky` (some) or
-  `down` (none).
-- `success_lower` is the 95% Wilson lower bound on success — sort a router by
-  it, not by the raw rate, or a single lucky probe wins.
-- `low_evidence` marks fewer than 5 probes. Treat those rows as a snapshot.
-- `report --json` uses `schema: modellens/report@1` and carries the full
-  `build_ranking` rows (`score`, `success_rate`, `verdict`, `p95_latency_ms`, …).
-
-### Published audits
-
-Real reports, run against real catalogs with the command above:
-
-- [audits/magpie-2026-12.md](audits/magpie-2026-12.md) — 359 models advertised,
-  718 real completions (2 passes each), 60% answered at least once.
-
-The point of publishing these is that anyone can rerun them: same tool, same
-passes, same scoring, and the gateway's catalog is the only input. Catalogs move
-— that gateway advertised 359 models when the audit ran and 356 a couple of hours
-later — so each report describes the set it actually probed, not today's list.
-
-### Public API and badges
-
-The same numbers are served as static JSON, so another project can consume them
-without depending on anyone's uptime:
-
-| URL | What |
-|---|---|
-| [`api/gateways.json`](https://greatbeing.github.io/modellens/api/gateways.json) | every audited gateway, newest audit each |
-| [`api/<gateway>.json`](https://greatbeing.github.io/modellens/api/magpie.json) | one gateway's full audit (`modellens/audit@1`) |
-| [`api/badge/<gateway>.json`](https://greatbeing.github.io/modellens/api/badge/magpie.json) | shields.io endpoint payload |
-
-Drop a live health badge on any gateway or client README — the number is
-measured, and it updates when the audit is republished:
-
-```markdown
-![models alive](https://img.shields.io/endpoint?url=https%3A%2F%2Fgreatbeing.github.io%2Fmodellens%2Fapi%2Fbadge%2Fmagpie.json)
-```
+---
 
 ## Monitor: keep model status current
 
@@ -547,149 +329,25 @@ instead of being overwritten.
 
 ## Proxy: route on evidence
 
-`modellens_proxy.py` is an OpenAI-compatible `/v1/chat/completions` proxy that
-picks the model from what ModelLens measured, then fails over when upstream
-misbehaves. Point your client at it and send `model: "auto"`:
+`modellens_proxy.py` is an OpenAI-compatible `/v1/chat/completions` proxy that picks
+a model from measured evidence and fails over when upstream misbehaves. Send
+`model: "auto"` (or `auto:fast`, `auto:capable`); a real model id passes through untouched.
 
 ```bash
-python3 modellens.py --once probe --limit 20 --check-tools   # seed the evidence
 python3 modellens_proxy.py --config config.json --data history.json
-# → modellens-proxy on http://127.0.0.1:8766
-
-curl -s localhost:8766/v1/chat/completions \
-  -H 'Content-Type: application/json' \
-  -d '{"model":"auto:fast","messages":[{"role":"user","content":"hi"}]}'
 ```
 
-A **real model id passes through untouched**, so the proxy is drop-in: existing
-clients keep working, and only `auto*` requests are routed.
-
-| alias | picks |
-|---|---|
-| `auto` | the configured default profile |
-| `auto:fast` | lowest median latency among models ≥90% success |
-| `auto:capable` | highest quality score |
-| `auto:cheap` | zero-priced models when the endpoint advertises pricing |
-| `auto:balanced` | score per second of latency; with ≥20 samples the p95 tail counts too (median + 0.5 × (p95 − median)), so a steady model beats a spiky one |
-
-Every response says what happened, so a routing decision is never a mystery:
-
-```
-X-Modellens-Model: gpt-4o          X-Modellens-Reason: best|sticky|explore
-X-Modellens-Endpoint: a            X-Modellens-Attempts: 1
-X-Modellens-Profile: fast          X-Modellens-Evidence: probe n=12, age=0.1h
-X-Modellens-Fallback-From: a/mini  (only when a retry happened)
-X-Modellens-Tokens: 1000+500       (non-stream only, from the upstream usage block)
-X-Modellens-Cost-USD: 0.00125      (only when the endpoint advertises pricing)
-```
-
-`config.json` gains an optional `proxy` section:
-
-```json
-{
-  "endpoints": [
-    {"name": "a", "base_url": "http://127.0.0.1:3425/v1", "api_key": "sk-...",
-     "capabilities": {"gpt-4o": {"tools": true, "json": true, "vision": true,
-                                 "ctx": 128000}}}
-  ],
-  "proxy": {
-    "listen": "127.0.0.1:8766",
-    "profile": "capable",
-    "table_ttl_s": 30,
-    "max_attempts": 3,
-    "explore_ratio": 0.05,
-    "sticky_ttl_s": 1800,
-    "probe": {"enabled": true, "interval_s": 900, "limit": 3, "check_tools": true},
-    "pool": {"max_idle": 8, "idle_s": 60},
-    "deny": ["*-preview"]
-  }
-}
-```
-
-Operational endpoints: `GET /modellens/table` (every candidate plus why it was
-blocked), `GET /modellens/explain` (dry-run a decision), `GET /modellens/health`
-(spend, breakers, pool), `GET /modellens/metrics` (Prometheus: requests,
-failovers, tokens, cost per model, pool hits). `X-Modellens-Dry-Run: 1` returns
-the decision without calling any upstream — the safe way to try it in production.
-
-Behaviour worth knowing:
-
-- **Client credentials are not forwarded by default.** The proxy always
-  sends the endpoint's own `api_key` upstream, never the client's
-  `Authorization` header, so a key for one provider cannot leak to
-  another when a request is routed or failed over. Set
-  `"forward_client_auth": true` in the `proxy` section only if your
-  upstream expects the client's own credential (compatibility mode) —
-  understand that the client's key will then be sent to whichever
-  endpoint serves the request.
-- **Failover only before the first byte.** After bytes reach the client a retry
-  would duplicate output and the token bill, so the error is surfaced instead.
-- **A 4xx is never retried** and never recorded as a model failure: it is the
-  request's or the key's fault, and recording it would poison the score.
-- **Capabilities are three-state.** `stream`/`tools` come from probes; `json`,
-  `vision` and the context window cannot be measured, so declare them under
-  `capabilities` (or set `permissive_caps: true` to route anyway). Requests that
-  need a tool call skip models whose `tools` was never verified — enable
-  `probe.check_tools` and the prober turns that "unknown" into a real answer.
-- **Spend is accounted, not guessed.** Token counts come from the upstream
-  `usage` block (including the final SSE chunk when the gateway sends one) and
-  cost from the endpoint's advertised per-million pricing. Missing either yields
-  no number rather than an invented one; totals land in `/modellens/metrics` and
-  in each history row (`prompt_tokens`, `completion_tokens`, `cost_usd`).
-- **Connections are pooled.** Chat requests reuse a keep-alive connection per
-  endpoint (`pool.max_idle`, `pool.idle_s`), so the proxy does not pay a TCP/TLS
-  handshake per call; a connection the peer closed while idle is retried once on
-  a fresh socket instead of surfacing as an upstream failure.
-- **Sessions stick.** A conversation stays on one model (`X-Modellens-Session`
-  or a hash of the system prompt) so multi-turn quality does not flap.
-- **Exploration is deliberate and bounded** (top-K, above the success bar), and
-  the background prober re-measures the stalest models — without that the
-  runner-up starves, goes stale and is gone exactly when it is needed.
-- **Proxy traffic is recorded** with `source: "proxy"`, so routing decisions
-  improve from real traffic while probe evidence stays the honest baseline.
+Profiles, failover, circuit breaker, cost ceiling and configuration: [docs/proxy.md](docs/proxy.md).
 
 ---
 
-### Per-request cost ceiling
-
-```json
-"proxy": { "budget": { "max_cost_usd": 0.05, "default_max_tokens": 1024, "allow_unpriced": false } }
-```
-
-Before forwarding, each candidate's worst-case cost is estimated as
-`ctx_estimate x input_price + max_tokens x output_price` (per-million pricing; `default_max_tokens`
-when the client sent no `max_tokens`). Candidates above the ceiling are skipped with `over_budget`;
-candidates without both prices are skipped with `unpriced` unless `allow_unpriced` is set.
-Clients can tighten (never loosen) the ceiling per request with `X-Modellens-Max-Cost: 0.002`;
-`/modellens/explain?max_cost=...` shows the effect without calling upstream. No ceiling configured
-and no header = no budget gate.
-
-### Deploy it
-
-- **Docker**: `docker compose -f deploy/docker-compose.yml up -d --build` — non-root
-  image, read-only root, `/data` volume for history, healthcheck on
-  `/modellens/health`. CI builds and runs the image on every push, so the
-  Dockerfile cannot rot silently.
-- **systemd**: `deploy/modellens-proxy.service` — hardened unit (`ProtectSystem=strict`,
-  `StateDirectory=modellens`, `NoNewPrivileges`), listening on `127.0.0.1:8766`.
-- **Seed first**: a fresh proxy has no history and answers `503 no_candidate`
-  until something is probed — run `--once probe --limit 20 --check-tools` once.
-
-Full steps, including the cron line that keeps evidence fresh: [`deploy/README.md`](deploy/README.md).
-
 ## CLI
 
-The server doubles as a command-line tool:
+`modellens.py` doubles as a CLI: `--once probe|ranking|recommend|report|audit` with
+flags such as `--limit`, `--passes`, `--contains`, `--endpoint`, `--check-tools`.
+Without `--once` it speaks MCP over stdio.
 
-```bash
-python3 modellens.py --config config.json --data history.json --once probe --limit 20
-python3 modellens.py --config config.json --data history.json --once ranking
-python3 modellens.py --once recommend --profile fast
-```
-
-`--once` accepts the tool arguments as flags: `--limit N`, `--workers N`,
-`--contains S`, `--model M`, `--endpoint E`, `--check-tools`, `--no-stream`,
-`--profile P`, `--all`. Without `--once` the server speaks MCP over stdio.
+Full list: [docs/cli.md](docs/cli.md).
 
 ---
 

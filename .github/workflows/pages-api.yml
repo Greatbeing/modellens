@@ -1,0 +1,66 @@
+name: Publish API
+
+# Rebuilds the static API on gh-pages from audits/*.json whenever an audit or
+# make_api.py changes. The README badge and api/gateways.json URLs depend on
+# these files being present: before this workflow they were published by hand
+# and had gone 404 while the README still linked them.
+#
+# The page itself (index.html) is produced by deploy_status.sh; this workflow
+# only replaces gh-pages/api/ and leaves everything else on the branch alone.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "audits/**"
+      - "make_api.py"
+      - ".github/workflows/pages-api.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: pages-api
+  cancel-in-progress: false
+
+jobs:
+  api:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Build the static API from audits
+        run: python make_api.py --audits audits --out .api-tmp
+      - name: Verify the generated payloads
+        run: |
+          python - <<'PY'
+          import json, pathlib
+          root = pathlib.Path(".api-tmp/api")
+          index = json.loads((root / "gateways.json").read_text())
+          assert index["schema"] == "modellens/gateways@1"
+          for gw in index["gateways"]:
+              audit = json.loads((root / (gw["gateway"] + ".json")).read_text())
+              badge = json.loads((root / "badge" / (gw["gateway"] + ".json")).read_text())
+              assert audit["schema"] == "modellens/audit@1"
+              assert badge["schemaVersion"] == 1
+              print(gw["gateway"], audit["summary"]["alive_pct"], badge["message"])
+          PY
+      - name: Push api/ to gh-pages
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          git clone -q --branch gh-pages --single-branch \
+            "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" gh-pages
+          rm -rf gh-pages/api
+          cp -r .api-tmp/api gh-pages/api
+          cd gh-pages
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add -A api
+          if git diff --cached --quiet; then
+            echo "api unchanged"
+            exit 0
+          fi
+          git commit -q -m "api: rebuild from audits (${GITHUB_SHA:0:7})"
+          git push -q origin gh-pages

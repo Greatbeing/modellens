@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- `.github/workflows/pages-api.yml`: rebuilds `api/` on gh-pages from `audits/*.json` whenever an audit or `make_api.py` changes, and verifies the generated payloads before pushing. The API files had gone 404 while the README badge and JSON API links still pointed at them; they are republished now.
+
+### Changed
+- README trimmed from ~610 to ~430 lines: the Configure, MCP server, audit, proxy and CLI reference sections moved to `docs/` (configuration, mcp-server, audit, proxy, cli) with short summaries left in the README.
+
 ## 0.2.14 - 2026-12-16
 
 ### Added
