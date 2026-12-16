@@ -31,14 +31,14 @@ ModelLens 测量列表仅仅宣称的东西。八项能力，共用一份历史�
 
 | 能力 | 你能得到什么 | 解决什么问题 |
 |---|---|---|
-| 🔎&nbsp;**发现** | 读取每个已配置端点的 `/v1/models`；网关公布价格时一并带上。不发补全，不耗 token。 | “网关说有 359 个模型——实际有什么，多少钱？” |
-| 🧪&nbsp;**探测** | 给每个模型发送一次真实补全——和用户会发的请求一样——记录成功率、延迟 p50/p90、流式 TTFT、工具调用支持，以及**失败原因**（400/402/403/404/410 对比 429、超时、5xx）。 | “列表里有——但它真的能答吗？多快？那个 400 是模型死了，还是它不能聊天？” |
-| 📊&nbsp;**排名** | 给每个模型打分：成功率取 95% **Wilson 下界**（50%），速度（30%），稳定性（20%）。少于 5 次探测会标 `low_evidence`。 | “只答对一次的模型不该压过稳定答对四十次的——昨天的赢家也不该默认继续排第一。” |
-| 🎯&nbsp;**推荐** | `fast` / `cheap` / `capable` 三档按实测证据选出最合适的模型，并附上理由与样本量。 | “这个请求现在该用哪个模型？” |
-| 📋&nbsp;**审计** | 一条命令，生成整个网关可分享的 Markdown + JSON 报告：宣称 vs 存活、延迟、失败分布、逐模型结论。`--passes` 增强证据；`--json` 输出 `modellens/audit@1`。 | “把整个目录的真相给我看——并且能交给别人。” |
-| 📡&nbsp;**监控** | 常驻运行。只探到期的模型（自适应间隔 + 结构性失败退避），发现**新增与下架**的模型，记录上下线，还能把网关自己的请求日志当作**零 token 证据**。输出 `status.json` + `status.md`。 | “模型挂了或上新了告诉我——但别每小时重探 150 个死模型。” |
-| 🧭&nbsp;**路由** | OpenAI 兼容代理：`model: "auto"`（或 `auto:fast` / `auto:capable` / `auto:cheap` / `auto:balanced`）路由到实测最好的模型，带故障转移、熔断、粘性会话、成本上限、能力门槛和 Prometheus 指标。真实模型 ID 原样透传。 | “我的路由器挑列表第一个——恰好是最慢或最死的那个。” |
-| 🔌&nbsp;**处处&nbsp;可用** | MCP 服务器（六个给 Agent 用的工具）、Open WebUI Pipe（把死模型从选择器里藏掉）、LiteLLM `model_list` 生成器、New API 渠道×模型审计 + `--apply-prune` 清理、公开 JSON API 和 shields 徽章。 | “界面里还显示死模型”；“Agent 不知道哪个模型能用”；“New API 一个测试模型活着就判整条渠道健康。” |
+| 🔎&nbsp;**发⁠现** | 读取每个已配置端点的 `/v1/models`；网关公布价格时一并带上。不发补全，不耗 token。 | “网关说有 359 个模型——实际有什么，多少钱？” |
+| 🧪&nbsp;**探⁠测** | 给每个模型发送一次真实补全——和用户会发的请求一样——记录成功率、延迟 p50/p90、流式 TTFT、工具调用支持，以及**失败原因**（400/402/403/404/410 对比 429、超时、5xx）。 | “列表里有——但它真的能答吗？多快？那个 400 是模型死了，还是它不能聊天？” |
+| 📊&nbsp;**排⁠名** | 给每个模型打分：成功率取 95% **Wilson 下界**（50%），速度（30%），稳定性（20%）。少于 5 次探测会标 `low_evidence`。 | “只答对一次的模型不该压过稳定答对四十次的——昨天的赢家也不该默认继续排第一。” |
+| 🎯&nbsp;**推⁠荐** | `fast` / `cheap` / `capable` 三档按实测证据选出最合适的模型，并附上理由与样本量。 | “这个请求现在该用哪个模型？” |
+| 📋&nbsp;**审⁠计** | 一条命令，生成整个网关可分享的 Markdown + JSON 报告：宣称 vs 存活、延迟、失败分布、逐模型结论。`--passes` 增强证据；`--json` 输出 `modellens/audit@1`。 | “把整个目录的真相给我看——并且能交给别人。” |
+| 📡&nbsp;**监⁠控** | 常驻运行。只探到期的模型（自适应间隔 + 结构性失败退避），发现**新增与下架**的模型，记录上下线，还能把网关自己的请求日志当作**零 token 证据**。输出 `status.json` + `status.md`。 | “模型挂了或上新了告诉我——但别每小时重探 150 个死模型。” |
+| 🧭&nbsp;**路⁠由** | OpenAI 兼容代理：`model: "auto"`（或 `auto:fast` / `auto:capable` / `auto:cheap` / `auto:balanced`）路由到实测最好的模型，带故障转移、熔断、粘性会话、成本上限、能力门槛和 Prometheus 指标。真实模型 ID 原样透传。 | “我的路由器挑列表第一个——恰好是最慢或最死的那个。” |
+| 🔌&nbsp;**处⁠处⁠可⁠用** | MCP 服务器（六个给 Agent 用的工具）、Open WebUI Pipe（把死模型从选择器里藏掉）、LiteLLM `model_list` 生成器、New API 渠道×模型审计 + `--apply-prune` 清理、公开 JSON API 和 shields 徽章。 | “界面里还显示死模型”；“Agent 不知道哪个模型能用”；“New API 一个测试模型活着就判整条渠道健康。” |
 
 所有能力共用一份 `history.json` 和同一套评分模型：
 **发现 → 探测 → 排名 → 推荐 → 路由**；**审计**用来看清一次完整现状，**监控**用来持续维护。
@@ -72,7 +72,7 @@ modellens-monitor --config config.json --data history.json --status status.json 
 
 **文档：** [快速开始](docs/quickstart.md) · [Monitor](docs/monitor.md) · [评分](docs/scoring.md) · [集成](docs/integrations.md) · [基准](benchmarks/README.md) · [网站](https://greatbeing.github.io/modellens/)
 
-ModelLens 免费开源（MIT），没有付费版，也没有托管服务。零依赖：只用 Python 3.9+ 标准库；[`integrations/`](integrations/) 里的可选插件运行在别的应用内部，使用宿主应用自己的库。早期的模型探测实验由 [OpenDesign Go](https://go.open-design.ai/?utm_source=affiliate&utm_medium=creator&utm_campaign=affiliate_evergreen&utm_content=aff_038&ref=d3f2ddeaef9e4c35979f48f0b744a653) 提供的试用额度支持。
+ModelLens 免费开源（MIT），没有付费版，也没有托管服务。零依赖：只用 Python 3.9+ 标准库；[`integrations/`](integrations/) 里的可选插件运行在别的应用内部，使用宿主应用自己的库。[OpenDesign Go](https://go.open-design.ai/?utm_source=affiliate&utm_medium=creator&utm_campaign=affiliate_evergreen&utm_content=aff_038&ref=d3f2ddeaef9e4c35979f48f0b744a653) 是 ModelLens 的合作伙伴，并为早期的模型探测实验提供体验使用额度。
 
 ## 为什么
 
@@ -219,9 +219,9 @@ modellens-monitor --config config.json --data history.json --status status.json
 
 | 部分 | 权重 | 衡量什么 | 怎么算 |
 |---|---|---|---|
-| 🎯&nbsp;**成功率** | 50% | 它答不答？ | 成功率，**小样本会打折**（见下） |
-| ⚡&nbsp;**速度** | 30% | 有多快？ | `100 × (1 − median / 8 s)`：0 s → 100，4 s → 50，≥ 8 s → 0 |
-| 🛡️&nbsp;**稳定性** | 20% | 它会卡住或被截断吗？ | `100 − 2 × cancel rate`：0% → 100，50% → 0 |
+| 🎯&nbsp;**成⁠功⁠率** | 50% | 它答不答？ | 成功率，**小样本会打折**（见下） |
+| ⚡&nbsp;**速⁠度** | 30% | 有多快？ | `100 × (1 − median / 8 s)`：0 s → 100，4 s → 50，≥ 8 s → 0 |
+| 🛡️&nbsp;**稳⁠定⁠性** | 20% | 它会卡住或被截断吗？ | `100 − 2 × cancel rate`：0% → 100，50% → 0 |
 
 **成功率为 0% 的模型得 0 分**，无论多快。
 
@@ -303,7 +303,7 @@ python3 modellens_proxy.py --config config.json --data history.json
 
 ## 致谢
 
-感谢 [**OpenDesign Go**](https://go.open-design.ai/?utm_source=affiliate&utm_medium=creator&utm_campaign=affiliate_evergreen&utm_content=aff_038&ref=d3f2ddeaef9e4c35979f48f0b744a653) 提供试用额度，支持了早期的模型探测实验。
+感谢 ModelLens 的合作伙伴 [**OpenDesign Go**](https://go.open-design.ai/?utm_source=affiliate&utm_medium=creator&utm_campaign=affiliate_evergreen&utm_content=aff_038&ref=d3f2ddeaef9e4c35979f48f0b744a653) 提供体验使用额度，支持了早期的模型探测实验。
 
 ---
 

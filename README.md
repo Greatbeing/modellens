@@ -93,8 +93,8 @@ live data panel is published at [greatbeing.github.io/modellens](https://greatbe
 ModelLens is free and open source (MIT), has no paid tier and no hosted service.
 Zero dependencies: Python 3.9+ standard library only; the optional plugins in
 [`integrations/`](integrations/) run inside other apps and use their libraries.
-Early probing experiments were supported by trial credits from
-[OpenDesign Go](https://go.open-design.ai/?utm_source=affiliate&utm_medium=creator&utm_campaign=affiliate_evergreen&utm_content=aff_038&ref=d3f2ddeaef9e4c35979f48f0b744a653).
+[OpenDesign Go](https://go.open-design.ai/?utm_source=affiliate&utm_medium=creator&utm_campaign=affiliate_evergreen&utm_content=aff_038&ref=d3f2ddeaef9e4c35979f48f0b744a653) is a ModelLens partner and provides the trial credits that
+support early probing experiments.
 
 ## Why
 
@@ -384,8 +384,8 @@ are not implemented.
 
 ## Acknowledgements
 
-Thanks to [**OpenDesign Go**](https://go.open-design.ai/?utm_source=affiliate&utm_medium=creator&utm_campaign=affiliate_evergreen&utm_content=aff_038&ref=d3f2ddeaef9e4c35979f48f0b744a653) for trial credits that supported early model
-probing experiments.
+Thanks to [**OpenDesign Go**](https://go.open-design.ai/?utm_source=affiliate&utm_medium=creator&utm_campaign=affiliate_evergreen&utm_content=aff_038&ref=d3f2ddeaef9e4c35979f48f0b744a653) — a ModelLens partner — for the trial credits
+that supported early model probing experiments.
 
 ---
 
