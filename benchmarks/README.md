@@ -32,17 +32,17 @@ Where the 145 failures came from:
 
 | models | class | reason |
 |---:|---|---|
-| 47 | STRUCTURAL | bad request (400, model rejects the call) |
-| 32 | transient | quota / rate limit (429) |
+| 46 | STRUCTURAL | bad request (400, model rejects the call) |
+| 27 | transient | quota / rate limit (429) |
 | 25 | STRUCTURAL | payment required (402, plan needed) |
-| 23 | transient | timeout / cancelled |
 | 17 | transient | server error (502) |
+| 14 | transient | timeout / cancelled |
 | 9 | STRUCTURAL | not found (404) |
 | 5 | STRUCTURAL | auth (403) |
 | 1 | STRUCTURAL | removed (410, model gone) |
 | 1 | transient | server error (503) |
 
-**60% (87/145) of the never-answered models were structural** — removed, unpaid,
+**59.3% (86/145) of the never-answered models were structural** — removed, unpaid,
 no permission, or refusing chat. Re-probing those on a short interval spends
 quota to learn nothing; `modellens-monitor --structural-interval` leaves them
 for a day.

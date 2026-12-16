@@ -53,19 +53,21 @@ def catalog_stats(audit):
     print(f"reliable {reliable} | flaky {flaky} | low_evidence "
           f"{sum(1 for m in models if m.get('low_evidence'))}")
 
-    failures = audit.get("failures") or []
+    # `audit["failures"]` counts every failed probe, including failures of
+    # flaky models that also answered. For "why did these models never answer"
+    # we need the recorded failing class of the models with zero successes.
+    never_models = [m for m in models if (m.get("ok") or 0) == 0]
+    fails = Counter((m.get("fail") or "(no failure recorded)") for m in never_models)
     struct = 0
     print("\nfailure classes of models that never answered (newest probe):")
-    for f in failures:
-        reason = f.get("reason") or ""
-        n = f.get("models") or 0
+    for reason, n in fails.most_common():
         m = re.search(r"\((\d{3})", reason)
         code = int(m.group(1)) if m else None
         tag = "STRUCTURAL" if code in STRUCTURAL else "transient"
         if code in STRUCTURAL:
             struct += n
         print(f"  {n:>4}  {tag:<10} {reason}")
-    never = total - alive
+    never = len(never_models)
     print(f"structural share of never-answered: {struct}/{never} = {pct(struct, never):.1f}%")
 
     groups = {}

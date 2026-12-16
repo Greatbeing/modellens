@@ -1,31 +1,31 @@
-name: Publish API
+name: Publish site
 
-# Rebuilds the static API on gh-pages from audits/*.json whenever an audit or
-# make_api.py changes. The README badge and api/gateways.json URLs depend on
-# these files being present: before this workflow they were published by hand
-# and had gone 404 while the README still linked them.
+# Builds the landing page (site/) and the static API (from audits/) and publishes
+# both to the gh-pages branch. One workflow owns gh-pages; deploy_status.sh is a
+# thin wrapper that dispatches this workflow.
 #
-# The page itself (index.html) is produced by deploy_status.sh; this workflow
-# only replaces gh-pages/api/ and leaves everything else on the branch alone.
+# The API is verified before it is published: a missing or malformed audit must
+# not replace a working static API with a 404.
 
 on:
   push:
     branches: [main]
     paths:
+      - "site/**"
       - "audits/**"
       - "make_api.py"
-      - ".github/workflows/pages-api.yml"
+      - ".github/workflows/pages.yml"
   workflow_dispatch:
 
 permissions:
   contents: write
 
 concurrency:
-  group: pages-api
+  group: pages
   cancel-in-progress: false
 
 jobs:
-  api:
+  publish:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -45,22 +45,36 @@ jobs:
               assert badge["schemaVersion"] == 1
               print(gw["gateway"], audit["summary"]["alive_pct"], badge["message"])
           PY
-      - name: Push api/ to gh-pages
+      - name: Check the site references its assets
+        run: |
+          python - <<'PY'
+          import pathlib
+          site = pathlib.Path("site")
+          assert (site / "index.html").is_file()
+          for rel in ("assets/style.css", "assets/app.js", "assets/favicon.svg", "assets/og.png"):
+              assert (site / rel).is_file(), rel
+          print("site files present")
+          PY
+      - name: Deploy site and api to gh-pages
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
           git clone -q --branch gh-pages --single-branch \
             "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" gh-pages
-          rm -rf gh-pages/api
-          cp -r .api-tmp/api gh-pages/api
+          # Replace the published tree (not .git) so a retired file cannot linger.
+          find gh-pages -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+          cp -R site/. gh-pages/
+          mkdir -p gh-pages/api
+          cp -R .api-tmp/api/. gh-pages/api/
+          touch gh-pages/.nojekyll
           cd gh-pages
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add -A api
+          git add -A
           if git diff --cached --quiet; then
-            echo "api unchanged"
+            echo "site unchanged"
             exit 0
           fi
-          git commit -q -m "api: rebuild from audits (${GITHUB_SHA:0:7})"
+          git commit -q -m "site: deploy landing page + api (${GITHUB_SHA:0:7})"
           git push -q origin gh-pages

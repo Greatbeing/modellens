@@ -1,0 +1,529 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ModelLens — know which models actually answer</title>
+  <meta name="description" content="ModelLens is the open-source liveness layer for OpenAI-compatible LLM gateways: real probes, zero-token traffic evidence, audits, a monitor and an evidence-based proxy. MIT, zero dependencies.">
+  <meta name="author" content="ModelLens contributors">
+  <meta name="theme-color" content="#05070d">
+  <link rel="canonical" href="https://greatbeing.github.io/modellens/">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="preload" href="assets/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="assets/fonts/space-grotesk-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="ModelLens">
+  <meta property="og:url" content="https://greatbeing.github.io/modellens/">
+  <meta property="og:title" content="ModelLens — know which models actually answer">
+  <meta property="og:description" content="A gateway listed 359 models. 145 never answered. ModelLens proves which models work — with real completions, your own traffic, and zero wasted tokens.">
+  <meta property="og:image" content="https://greatbeing.github.io/modellens/assets/og.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="ModelLens — know which models actually answer">
+  <meta name="twitter:description" content="Active liveness for OpenAI-compatible gateways. Real probes. Zero-token traffic evidence. A live status your router, UI and agents can trust.">
+  <meta name="twitter:image" content="https://greatbeing.github.io/modellens/assets/og.png">
+
+  <script>document.documentElement.classList.add('js');</script>
+  <link rel="stylesheet" href="assets/style.css">
+  <script src="assets/app.js" defer></script>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "ModelLens",
+    "description": "Open-source liveness layer for OpenAI-compatible LLM gateways: real probes, zero-token traffic evidence, audits, monitoring and evidence-based routing.",
+    "applicationCategory": "DeveloperApplication",
+    "operatingSystem": "Linux, macOS, Windows",
+    "url": "https://greatbeing.github.io/modellens/",
+    "codeRepository": "https://github.com/Greatbeing/modellens",
+    "programmingLanguage": "Python",
+    "license": "https://opensource.org/license/mit",
+    "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}
+  }
+  </script>
+</head>
+<body id="top">
+  <a class="skip-link" href="#main">Skip to content</a>
+  <div class="bg-aurora" aria-hidden="true"></div>
+  <div class="bg-grid" aria-hidden="true"></div>
+
+  <header class="site-header" id="site-header">
+    <div class="wrap header-inner">
+      <a class="brand" href="#top" aria-label="ModelLens home">
+        <svg class="brand-mark" viewBox="0 0 40 40" aria-hidden="true" focusable="false">
+          <defs>
+            <linearGradient id="brand-gradient" x1="4" y1="4" x2="36" y2="36" gradientUnits="userSpaceOnUse">
+              <stop stop-color="#5eead4"/><stop offset=".52" stop-color="#38bdf8"/><stop offset="1" stop-color="#a78bfa"/>
+            </linearGradient>
+          </defs>
+          <circle cx="20" cy="20" r="12.5" fill="none" stroke="url(#brand-gradient)" stroke-width="2.4"/>
+          <path d="M20 3.5v7M20 29.5v7M3.5 20h7M29.5 20h7" stroke="url(#brand-gradient)" stroke-width="2.4" stroke-linecap="round"/>
+          <circle cx="20" cy="20" r="4.2" fill="url(#brand-gradient)"/>
+        </svg>
+        <span class="brand-name">ModelLens</span>
+      </a>
+
+      <button class="nav-toggle" id="nav-toggle" type="button" aria-label="Toggle navigation" aria-expanded="false" aria-controls="primary-nav">
+        <span></span><span></span>
+      </button>
+
+      <nav class="nav" id="primary-nav" aria-label="Primary">
+        <a href="#features">Features</a>
+        <a href="#how">How it works</a>
+        <a href="#evidence">Evidence</a>
+        <a href="#live">Live data</a>
+        <a href="#quickstart">Quickstart</a>
+        <a href="https://github.com/Greatbeing/modellens/tree/main/docs" target="_blank" rel="noopener">Docs <span class="ext" aria-hidden="true">↗</span></a>
+        <a class="btn btn-sm btn-ghost nav-github" href="https://github.com/Greatbeing/modellens" target="_blank" rel="noopener">
+          <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+          GitHub
+        </a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="hero">
+      <div class="wrap hero-grid">
+        <div class="hero-copy">
+          <p class="eyebrow"><span class="pulse-dot" aria-hidden="true"></span> Open source · MIT · zero dependencies</p>
+          <h1>Know which models<br><span class="grad">actually answer.</span></h1>
+          <p class="lede">ModelLens is the liveness layer for OpenAI-compatible gateways. Real completions, your own traffic as free evidence, and one live status your router, UI and agents can trust.</p>
+          <div class="hero-actions">
+            <a class="btn btn-primary btn-lg" href="#quickstart">Start in 60 seconds <span class="arrow" aria-hidden="true">→</span></a>
+            <a class="btn btn-ghost btn-lg" href="https://github.com/Greatbeing/modellens" target="_blank" rel="noopener">
+              <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+              View source on GitHub
+            </a>
+          </div>
+          <dl class="hero-facts">
+            <div><dt>359</dt><dd>models audited on a live gateway</dd></div>
+            <div><dt>72<span>%</span></dt><dd>liveness read from real traffic, free</dd></div>
+            <div><dt>0</dt><dd>runtime dependencies</dd></div>
+          </dl>
+        </div>
+
+        <div class="hero-visual reveal">
+          <div class="visual-glow" aria-hidden="true"></div>
+          <div class="terminal" aria-label="Example audit output">
+            <div class="terminal-bar">
+              <span class="terminal-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+              <span class="terminal-title">modellens — audit</span>
+              <span class="terminal-tag">real output</span>
+            </div>
+            <pre class="terminal-body"><code><span class="t-dim">$</span> modellens --once audit --passes 2
+<span class="t-cyan">magpie</span> <span class="t-dim">·</span> <span class="t-ink">359 models advertised</span>
+
+<span class="t-green">✓ 214 answered</span>        <span class="t-dim">59.6%</span>
+<span class="t-rose">✗ 145 never answered</span>    <span class="t-dim">40.4%</span>
+  <span class="t-dim">├─</span> <span class="t-amber">46</span> reject the chat call <span class="t-dim">(400)</span>
+  <span class="t-dim">├─</span> <span class="t-amber">27</span> quota / rate limit <span class="t-dim">(429)</span>
+  <span class="t-dim">└─</span> <span class="t-amber">25</span> payment required <span class="t-dim">(402)</span>
+
+<span class="t-dim">wrote</span> audit.md <span class="t-dim">·</span> audit.json</code></pre>
+            <div class="terminal-foot"><span class="pulse-dot small" aria-hidden="true"></span> measured 2026-12-15 · 718 real completions</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="trust-strip" aria-label="Works with any OpenAI-compatible gateway">
+      <div class="wrap trust-inner">
+        <span class="trust-label">Works with any OpenAI-compatible gateway</span>
+        <ul class="trust-list">
+          <li>Magpie</li><li>New API</li><li>LiteLLM</li><li>Open WebUI</li><li>OpenAI-compatible</li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="section" id="evidence">
+      <div class="wrap">
+        <div class="section-head reveal">
+          <span class="kicker">The evidence</span>
+          <h2>A model list is a claim.<br><span class="grad">We measure the truth.</span></h2>
+          <p>One live gateway, every advertised model, two real completions each. This is what “serves 359 models” actually meant.</p>
+        </div>
+
+        <div class="stat-grid reveal">
+          <article class="stat">
+            <div class="stat-num">40.4<span>%</span></div>
+            <h3>never answered</h3>
+            <p>145 of 359 advertised models failed both real completions. The list is not a promise.</p>
+          </article>
+          <article class="stat">
+            <div class="stat-num accent-amber">86</div>
+            <h3>failures that won't fix themselves</h3>
+            <p>59.3% of the dead were structural — removed, unpaid, no permission, or refusing chat. Re-probing them sooner only burns quota.</p>
+          </article>
+          <article class="stat">
+            <div class="stat-num accent-violet">72.4<span>%</span></div>
+            <h3>covered by real traffic</h3>
+            <p>260 models were proven by requests your users already made — liveness at zero extra tokens.</p>
+          </article>
+          <article class="stat">
+            <div class="stat-num accent-rose">5.3<span>%</span></div>
+            <h3>of dead models a lookup catches</h3>
+            <p>126 models that were actually down still returned 200 from <code>/v1/models/{id}</code>. Existing ≠ answering.</p>
+          </article>
+        </div>
+        <p class="fineprint reveal">From a live Magpie gateway · 2026-12-15 · 2 completions per model · all rows n=2, <code>low_evidence</code>: evidence of “answered at least once”, not an SLA. <a href="https://github.com/Greatbeing/modellens/blob/main/benchmarks/README.md" target="_blank" rel="noopener">Reproduce every number <span class="ext" aria-hidden="true">↗</span></a></p>
+      </div>
+    </section>
+
+    <section class="section section-features" id="features">
+      <div class="wrap">
+        <div class="section-head reveal">
+          <span class="kicker">Capabilities</span>
+          <h2>Eight ways to stop guessing.</h2>
+          <p>Each capability answers one question. All of them share the same history and the same scoring model — use the ones you need, or the whole loop.</p>
+        </div>
+
+        <div class="features-grid">
+          <article class="feature reveal">
+            <div class="feature-icon i-cyan" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg></div>
+            <h3>Discover</h3>
+            <p class="what">Reads <code>/v1/models</code> on every endpoint — with pricing when the gateway publishes it. No completion, no token.</p>
+            <p class="problem"><span class="p-label">Problem</span> What is actually in the catalogue, and what does it cost?</p>
+          </article>
+
+          <article class="feature reveal">
+            <div class="feature-icon i-cyan" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l2.2-7 4.1 14L15.5 12H21"/></svg></div>
+            <h3>Probe</h3>
+            <p class="what">One real completion per model measures success, latency, TTFT, tool-calling, and the failure class behind every error.</p>
+            <p class="problem"><span class="p-label">Problem</span> It is listed — but does it answer, how fast, and why not?</p>
+          </article>
+
+          <article class="feature reveal">
+            <div class="feature-icon i-violet" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V11M10 20V4M16 20v-7M22 20H2"/></svg></div>
+            <h3>Rank</h3>
+            <p class="what">Wilson 95% lower bound on success, plus speed and stability. Thin evidence is flagged <code>low_evidence</code>, never trusted.</p>
+            <p class="problem"><span class="p-label">Problem</span> A lucky first reply must not top the table.</p>
+          </article>
+
+          <article class="feature reveal">
+            <div class="feature-icon i-violet" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 2.5 5.7 6.2.5-4.7 4 1.4 6.1L12 16.2 6.6 19.3l1.4-6.1-4.7-4 6.2-.5L12 3Z"/></svg></div>
+            <h3>Recommend</h3>
+            <p class="what"><code>fast</code>, <code>cheap</code>, <code>capable</code>: the best model for the job from measured evidence, with reason and sample size attached.</p>
+            <p class="problem"><span class="p-label">Problem</span> Which model should this request use right now?</p>
+          </article>
+
+          <article class="feature reveal">
+            <div class="feature-icon i-amber" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13.5l2.5 2.5 4-4"/></svg></div>
+            <h3>Audit</h3>
+            <p class="what">One command → a shareable Markdown + JSON report: alive vs. advertised, latency, failure breakdown, per-model verdicts.</p>
+            <p class="problem"><span class="p-label">Problem</span> Show me the truth — and let me hand it to someone else.</p>
+          </article>
+
+          <article class="feature reveal">
+            <div class="feature-icon i-amber" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="13" rx="2"/><path d="M8 21h8M12 18v3M6.5 11h2l1.7-3 2.6 6 1.7-3h3"/></svg></div>
+            <h3>Monitor</h3>
+            <p class="what">Stays running. Probes only what is due, spots new &amp; removed models, records transitions, and reads the gateway log as free evidence.</p>
+            <p class="problem"><span class="p-label">Problem</span> Tell me when a model breaks or appears — without burning quota.</p>
+          </article>
+
+          <article class="feature reveal">
+            <div class="feature-icon i-rose" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="18" r="2"/><circle cx="19" cy="6" r="2"/><path d="M7 18h3a4 4 0 0 0 4-4v-1a4 4 0 0 1 4-4"/><path d="m16 4 3 2-3 2"/></svg></div>
+            <h3>Route</h3>
+            <p class="what">OpenAI-compatible proxy. <code>model: auto</code> picks the best measured model — failover, circuit breaker, sticky sessions, cost ceiling, metrics.</p>
+            <p class="problem"><span class="p-label">Problem</span> Stop routing to the first entry in the list.</p>
+          </article>
+
+          <article class="feature reveal">
+            <div class="feature-icon i-rose" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg></div>
+            <h3>Use it everywhere</h3>
+            <p class="what">MCP server, Open WebUI filter, LiteLLM config, New API cleanup, public JSON API and a shields badge.</p>
+            <p class="problem"><span class="p-label">Problem</span> Put the truth where I already work.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section section-how" id="how">
+      <div class="wrap">
+        <div class="section-head reveal">
+          <span class="kicker">The loop</span>
+          <h2>One evidence store. Two ways to use it.</h2>
+          <p>Every probe is written to <code>history.json</code>. The same evidence powers one-shot audits, recommendations and live routing.</p>
+        </div>
+
+        <div class="flow-panel reveal">
+          <ol class="flow" role="list">
+            <li class="flow-step"><span class="flow-num">01</span><span class="flow-name">Discover</span><span class="flow-sub">read the catalogue</span></li>
+            <li class="flow-arrow" aria-hidden="true">→</li>
+            <li class="flow-step"><span class="flow-num">02</span><span class="flow-name">Probe</span><span class="flow-sub">send real requests</span></li>
+            <li class="flow-arrow" aria-hidden="true">→</li>
+            <li class="flow-step"><span class="flow-num">03</span><span class="flow-name">Rank</span><span class="flow-sub">score on evidence</span></li>
+            <li class="flow-arrow" aria-hidden="true">→</li>
+            <li class="flow-step"><span class="flow-num">04</span><span class="flow-name">Recommend</span><span class="flow-sub">pick for the job</span></li>
+            <li class="flow-arrow" aria-hidden="true">→</li>
+            <li class="flow-step"><span class="flow-num">05</span><span class="flow-name">Route</span><span class="flow-sub">serve via auto</span></li>
+          </ol>
+          <div class="flow-store">
+            <span class="pulse-dot small" aria-hidden="true"></span>
+            <span>All five share one evidence file</span>
+            <code>history.json</code>
+            <span class="flow-store-meta">one store · one scoring model · 319 tests</span>
+          </div>
+          <div class="flow-options">
+            <a class="flow-option" href="https://github.com/Greatbeing/modellens/blob/main/docs/audit.md" target="_blank" rel="noopener">
+              <span class="option-tag">One-shot</span>
+              <strong>Audit</strong>
+              <span>See the whole state once — Markdown + JSON.</span>
+            </a>
+            <a class="flow-option" href="https://github.com/Greatbeing/modellens/blob/main/docs/monitor.md" target="_blank" rel="noopener">
+              <span class="option-tag tag-live">Always-on</span>
+              <strong>Monitor</strong>
+              <span>Keep it current. Probe only what is due; read traffic as free evidence.</span>
+            </a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section section-live" id="live">
+      <div class="wrap">
+        <div class="section-head reveal">
+          <span class="kicker">Latest public audit</span>
+          <h2>Straight from a real gateway.</h2>
+          <p>Not a mock-up. This panel reads <code>api/magpie.json</code> — the same static file anyone can fetch, badge or reproduce.</p>
+        </div>
+
+        <div class="live-shell reveal" id="live-shell">
+          <div class="live-top">
+            <div class="live-id">
+              <span class="pulse-dot" aria-hidden="true"></span>
+              <strong id="live-gateway">magpie</strong>
+              <span class="chip mono">modellens/audit@1</span>
+              <span class="live-when" id="live-when">2026-12-15 · 16:32 UTC</span>
+            </div>
+            <span class="live-source" id="live-source">static snapshot</span>
+          </div>
+
+          <div class="live-metrics">
+            <div class="live-metric"><span class="lm-label">Advertised</span><strong id="live-advertised">359</strong><span class="lm-note">models</span></div>
+            <div class="live-metric"><span class="lm-label">Answered</span><strong id="live-alive">214</strong><span class="lm-note" id="live-alive-pct">59.6% success</span></div>
+            <div class="live-metric"><span class="lm-label">Never answered</span><strong id="live-never">145</strong><span class="lm-note" id="live-never-pct">40.4% failed</span></div>
+            <div class="live-metric"><span class="lm-label">Median latency</span><strong id="live-latency">1,938<em>ms</em></strong><span class="lm-note">full reply</span></div>
+            <div class="live-metric"><span class="lm-label">Median TTFT</span><strong id="live-ttft">1,133<em>ms</em></strong><span class="lm-note">first token</span></div>
+          </div>
+
+          <div class="live-dist" aria-label="Verdict distribution">
+            <div class="dist-bar" role="img" aria-label="Verdict distribution: reliable, flaky, never answered">
+              <span class="dist-reliable" id="live-bar-reliable" style="width:55.4%"></span>
+              <span class="dist-flaky" id="live-bar-flaky" style="width:4.2%"></span>
+              <span class="dist-never" id="live-bar-never" style="width:40.4%"></span>
+            </div>
+            <div class="dist-legend">
+              <span><i class="dot dot-reliable"></i>reliable <strong id="live-reliable">199</strong></span>
+              <span><i class="dot dot-flaky"></i>flaky <strong id="live-flaky">15</strong></span>
+              <span><i class="dot dot-never"></i>never answered <strong id="live-never-count">145</strong></span>
+            </div>
+          </div>
+
+          <div class="live-cols">
+            <div class="live-panel">
+              <h3>Why models fail</h3>
+              <ul class="fail-list" id="live-failures">
+                <li><span class="fail-name">bad request <code>400</code></span><span class="fail-count">47</span><span class="fail-bar"><i style="width:100%"></i></span></li>
+                <li><span class="fail-name">quota / rate limit <code>429</code></span><span class="fail-count">32</span><span class="fail-bar"><i style="width:68%"></i></span></li>
+                <li><span class="fail-name">payment required <code>402</code></span><span class="fail-count">25</span><span class="fail-bar"><i style="width:53%"></i></span></li>
+                <li><span class="fail-name">timeout / cancelled <code>—</code></span><span class="fail-count">23</span><span class="fail-bar"><i style="width:49%"></i></span></li>
+                <li><span class="fail-name">server error <code>502</code></span><span class="fail-count">17</span><span class="fail-bar"><i style="width:36%"></i></span></li>
+                <li><span class="fail-name">not found <code>404</code></span><span class="fail-count">9</span><span class="fail-bar"><i style="width:19%"></i></span></li>
+              </ul>
+              <p class="live-hint">Dominant failure class per model. Includes a few flaky models that also answered.</p>
+            </div>
+
+            <div class="live-panel">
+              <h3>Fastest reliable models</h3>
+              <table class="live-table">
+                <thead><tr><th scope="col">Model</th><th scope="col">Median</th><th scope="col">n</th></tr></thead>
+                <tbody id="live-fastest">
+                  <tr><td><code>teleai/xing-vl2.0</code></td><td>376 ms</td><td>2</td></tr>
+                  <tr><td><code>radeon-cloud/MiniCPM-V-4.7-35B-A3B</code></td><td>429 ms</td><td>2</td></tr>
+                  <tr><td><code>intern-inkstone/Sage-A1.5</code></td><td>461 ms</td><td>2</td></tr>
+                  <tr><td><code>intern-inkstone/deepseek-v4.1-flash-1017</code></td><td>531 ms</td><td>2</td></tr>
+                  <tr><td><code>mistral/ministral-3b-2512</code></td><td>563 ms</td><td>2</td></tr>
+                </tbody>
+              </table>
+              <p class="live-hint">Among <code>reliable</code> models with a measured median. All n=2 — this is a snapshot, not an SLA.</p>
+            </div>
+          </div>
+
+          <div class="live-foot">
+            <span class="live-foot-label">Consume it:</span>
+            <a href="api/gateways.json">gateways.json</a>
+            <a href="api/magpie.json">magpie.json</a>
+            <a href="api/badge/magpie.json">shields badge</a>
+            <a href="https://github.com/Greatbeing/modellens/blob/main/audits/magpie-2026-12.md" target="_blank" rel="noopener">full report <span class="ext" aria-hidden="true">↗</span></a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section section-quickstart" id="quickstart">
+      <div class="wrap">
+        <div class="section-head reveal">
+          <span class="kicker">Quickstart</span>
+          <h2>From zero to a live status<br><span class="grad">in 60 seconds.</span></h2>
+          <p>One package, standard library only, Python 3.9+. Point it at any OpenAI-compatible endpoint.</p>
+        </div>
+
+        <div class="quick-grid">
+          <article class="quick-card reveal">
+            <div class="quick-head"><span class="quick-num">01</span><h3>Install</h3></div>
+            <p>One package. No runtime dependencies.</p>
+            <div class="code-block"><button class="copy-btn" type="button" data-copy aria-label="Copy install command">Copy</button><pre><code>pip install modellens-mcp</code></pre></div>
+          </article>
+
+          <article class="quick-card reveal">
+            <div class="quick-head"><span class="quick-num">02</span><h3>Point it at a gateway</h3></div>
+            <p>Any OpenAI-compatible endpoint; a local gateway needs no key.</p>
+            <div class="code-block"><button class="copy-btn" type="button" data-copy aria-label="Copy config">Copy</button><pre><code>{
+  "endpoints": [{"name": "gw",
+    "base_url": "https://your-gateway/v1",
+    "api_key": "sk-..."}]
+}</code></pre></div>
+          </article>
+
+          <article class="quick-card reveal">
+            <div class="quick-head"><span class="quick-num">03</span><h3>Audit once</h3></div>
+            <p>One real completion per model. Cap the spend with <code>--limit</code>.</p>
+            <div class="code-block"><button class="copy-btn" type="button" data-copy aria-label="Copy audit command">Copy</button><pre><code>modellens --config config.json --data history.json \
+  --once audit --endpoint gw --limit 50 --passes 2</code></pre></div>
+          </article>
+
+          <article class="quick-card reveal">
+            <div class="quick-head"><span class="quick-num">04</span><h3>Keep it live</h3></div>
+            <p>Adaptive cadence, catalogue change detection, free traffic evidence.</p>
+            <div class="code-block"><button class="copy-btn" type="button" data-copy aria-label="Copy monitor command">Copy</button><pre><code>modellens-monitor --config config.json --data history.json \
+  --status status.json --alive-interval 14400 \
+  --usage-log ~/.config/magpie/usage.jsonl</code></pre></div>
+          </article>
+        </div>
+
+        <div class="quick-foot reveal">
+          <div class="quick-route">
+            <span class="quick-foot-label">Then route on evidence</span>
+            <div class="code-block"><button class="copy-btn" type="button" data-copy aria-label="Copy proxy command">Copy</button><pre><code>modellens-proxy --config config.json --data history.json   <span class="t-dim"># send model: "auto"</span></code></pre></div>
+          </div>
+          <div class="quick-links">
+            <a class="btn btn-primary" href="https://github.com/Greatbeing/modellens/blob/main/docs/quickstart.md" target="_blank" rel="noopener">Read the full quickstart <span class="arrow" aria-hidden="true">→</span></a>
+            <a class="text-link" href="https://pypi.org/project/modellens-mcp/" target="_blank" rel="noopener">or install from PyPI <span class="ext" aria-hidden="true">↗</span></a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section section-integrations" id="integrations">
+      <div class="wrap">
+        <div class="section-head reveal">
+          <span class="kicker">Integrations</span>
+          <h2>Put the truth where you already work.</h2>
+          <p>Model health is only useful when the thing choosing a model can see it.</p>
+        </div>
+
+        <div class="int-grid">
+          <a class="int-card reveal" href="https://github.com/Greatbeing/modellens/tree/main/integrations/openwebui" target="_blank" rel="noopener">
+            <span class="int-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-8 8H5l-2 2V12a8 8 0 0 1 8-8h2a8 8 0 0 1 8 8Z"/><path d="M8 12h.01M12 12h.01M16 12h.01"/></svg></span>
+            <h3>Open WebUI <span class="int-app">Pipe</span></h3>
+            <p>Show only models an audit measured as alive. Fails open if the audit is unreachable.</p>
+          </a>
+          <a class="int-card reveal" href="https://github.com/Greatbeing/modellens/tree/main/integrations/litellm" target="_blank" rel="noopener">
+            <span class="int-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h10M4 12h7M4 18h12"/><path d="m18 4 3 2-3 2M15 16l3 2-3 2"/></svg></span>
+            <h3>LiteLLM <span class="int-app">model_list</span></h3>
+            <p>Generate a <code>model_list</code> from measured health. LiteLLM checks what you configured; this decides what to configure.</p>
+          </a>
+          <a class="int-card reveal" href="https://github.com/Greatbeing/modellens/tree/main/integrations/newapi" target="_blank" rel="noopener">
+            <span class="int-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 3 8l9 5 9-5-9-5Z"/><path d="m3 12 9 5 9-5M3 16l9 5 9-5"/></svg></span>
+            <h3>New API <span class="int-app">audit + prune</span></h3>
+            <p>Every channel × every model, through New API's own test endpoint. <code>--apply-prune</code> removes the dead ones — backup first, <code>--restore</code> available.</p>
+          </a>
+          <a class="int-card reveal" href="https://github.com/Greatbeing/modellens/blob/main/docs/mcp-server.md" target="_blank" rel="noopener">
+            <span class="int-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 9 3 3-3 3M12 15h5"/></svg></span>
+            <h3>MCP server <span class="int-app">six tools</span></h3>
+            <p><code>list_models</code>, <code>probe</code>, <code>ranking</code>, <code>recommend</code>, <code>report</code>, <code>audit</code> over stdio for any MCP client.</p>
+          </a>
+          <a class="int-card reveal" href="api/gateways.json">
+            <span class="int-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h2M16 3h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-2"/><path d="M10 12h4M12 10l2 2-2 2"/></svg></span>
+            <h3>JSON API <span class="int-app">static</span></h3>
+            <p><code>api/gateways.json</code> and per-gateway audits at a stable URL. Anything that routes models can read them.</p>
+          </a>
+          <a class="int-card reveal" href="api/badge/magpie.json">
+            <span class="int-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4 6v6c0 4.4 3.4 8.2 8 9 4.6-.8 8-4.6 8-9V6l-8-3Z"/><path d="m8.5 12 2.3 2.3L16 9.5"/></svg></span>
+            <h3>Shields badge <span class="int-app">README</span></h3>
+            <p>A measured health badge for your gateway README. It is a URL, not an uptime service.</p>
+          </a>
+        </div>
+      </div>
+    </section>
+
+    <section class="section section-final">
+      <div class="wrap">
+        <div class="final-card reveal">
+          <div class="final-glow" aria-hidden="true"></div>
+          <span class="kicker">Open source · MIT</span>
+          <h2>Stop guessing what works.</h2>
+          <p>One install. One audit. The truth about your gateway — then keep it current at near-zero token cost.</p>
+          <div class="final-actions">
+            <a class="btn btn-primary btn-lg" href="#quickstart">Start in 60 seconds <span class="arrow" aria-hidden="true">→</span></a>
+            <a class="btn btn-ghost btn-lg" href="https://github.com/Greatbeing/modellens" target="_blank" rel="noopener">Star on GitHub</a>
+          </div>
+          <div class="final-meta">
+            <span>Python 3.9+</span><span>Zero dependencies</span><span>319 tests</span><span>MIT licensed</span>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-grid">
+      <div class="footer-brand">
+        <a class="brand" href="#top" aria-label="ModelLens home">
+          <svg class="brand-mark" viewBox="0 0 40 40" aria-hidden="true" focusable="false">
+            <defs>
+              <linearGradient id="footer-brand-gradient" x1="4" y1="4" x2="36" y2="36" gradientUnits="userSpaceOnUse">
+                <stop stop-color="#5eead4"/><stop offset="1" stop-color="#a78bfa"/>
+              </linearGradient>
+            </defs>
+            <circle cx="20" cy="20" r="12.5" fill="none" stroke="url(#footer-brand-gradient)" stroke-width="2.4"/>
+            <path d="M20 3.5v7M20 29.5v7M3.5 20h7M29.5 20h7" stroke="url(#footer-brand-gradient)" stroke-width="2.4" stroke-linecap="round"/>
+            <circle cx="20" cy="20" r="4.2" fill="url(#footer-brand-gradient)"/>
+          </svg>
+          <span class="brand-name">ModelLens</span>
+        </a>
+        <p>Evidence over model lists. Know which models actually answer.</p>
+        <p class="footer-thanks">Thanks to <strong>OpenDesign Go</strong> for trial credits that supported early model probing experiments.</p>
+      </div>
+      <div class="footer-col">
+        <h4>Product</h4>
+        <a href="#features">Features</a>
+        <a href="#live">Live data</a>
+        <a href="#quickstart">Quickstart</a>
+        <a href="https://github.com/Greatbeing/modellens/blob/main/benchmarks/README.md" target="_blank" rel="noopener">Benchmarks</a>
+      </div>
+      <div class="footer-col">
+        <h4>Resources</h4>
+        <a href="https://github.com/Greatbeing/modellens/tree/main/docs" target="_blank" rel="noopener">Documentation</a>
+        <a href="https://github.com/Greatbeing/modellens" target="_blank" rel="noopener">GitHub</a>
+        <a href="https://pypi.org/project/modellens-mcp/" target="_blank" rel="noopener">PyPI</a>
+        <a href="https://registry.modelcontextprotocol.io/servers/io.github.Greatbeing/modellens" target="_blank" rel="noopener">MCP Registry</a>
+      </div>
+      <div class="footer-col">
+        <h4>Data</h4>
+        <a href="api/gateways.json">Gateways JSON</a>
+        <a href="api/magpie.json">Latest audit JSON</a>
+        <a href="api/badge/magpie.json">Shields badge</a>
+        <a href="https://github.com/Greatbeing/modellens/blob/main/audits/magpie-2026-12.md" target="_blank" rel="noopener">Published report</a>
+      </div>
+    </div>
+    <div class="wrap footer-bottom">
+      <span>© <span id="year">2026</span> ModelLens contributors · MIT licensed · built in the open</span>
+      <span>Zero dependencies · Python 3.9+ · <a href="https://github.com/Greatbeing/modellens/blob/main/LICENSE" target="_blank" rel="noopener">License</a></span>
+    </div>
+  </footer>
+</body>
+</html>

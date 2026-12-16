@@ -4,6 +4,9 @@ ModelLens is a **model-level liveness layer for OpenAI-compatible gateways**:
 it sends real completions (and reads your gateway's own traffic) to tell you
 which models actually answer, why the rest fail, and when that changes.
 
+Live site with the latest public audit, benchmarks and quickstart:
+<https://greatbeing.github.io/modellens/>
+
 | Doc | What is in it |
 |---|---|
 | [quickstart.md](quickstart.md) | install, configure, first audit, first monitor, read the status |

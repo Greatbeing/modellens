@@ -18,7 +18,7 @@ can consume.
 [![License: MIT](https://img.shields.io/badge/license-MIT-64748b)](LICENSE)
 <br>
 [![MCP Registry](https://img.shields.io/badge/MCP%20Registry-io.github.Greatbeing%2Fmodellens-blue)](https://registry.modelcontextprotocol.io/servers/io.github.Greatbeing/modellens)
-[![Live status](https://img.shields.io/badge/status-live_probe_report-blue)](https://greatbeing.github.io/modellens/)
+[![Website](https://img.shields.io/badge/website-greatbeing.github.io%2Fmodellens-2563eb)](https://greatbeing.github.io/modellens/)
 [![Magpie gateway: models alive](https://img.shields.io/endpoint?url=https%3A%2F%2Fgreatbeing.github.io%2Fmodellens%2Fapi%2Fbadge%2Fmagpie.json)](https://greatbeing.github.io/modellens/api/gateways.json)
 
 </div>
@@ -75,11 +75,11 @@ modellens-monitor --config config.json --data history.json --status status.json 
 
 `status.json` is `modellens/status@1`: per-model state, why it failed, when it
 last worked, and when it is due next. Any router, UI or agent can read it; a
-live sample is published at [greatbeing.github.io/modellens](https://greatbeing.github.io/modellens/).
+live data panel is published at [greatbeing.github.io/modellens](https://greatbeing.github.io/modellens/#live).
 
 **Docs:** [Quickstart](docs/quickstart.md) · [Monitor](docs/monitor.md) ·
 [Scoring](docs/scoring.md) · [Integrations](docs/integrations.md) ·
-[Benchmarks](benchmarks/README.md) · [Live status](https://greatbeing.github.io/modellens/)
+[Benchmarks](benchmarks/README.md) · [Website](https://greatbeing.github.io/modellens/)
 
 ModelLens is free and open source (MIT), has no paid tier and no hosted service.
 Zero dependencies: Python 3.9+ standard library only; the optional plugins in
