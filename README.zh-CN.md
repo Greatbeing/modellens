@@ -49,7 +49,7 @@ ModelLens 测量列表仅仅宣称的东西。八项能力，共用一份历史�
 - 这 359 个里 **72%** 在 24 小时内被真实流量覆盖——它们的存活判断不花任何 token。
 - 两台线上云机的 monitor 从约 **12,000 → 850 次探测请求/天**，靠自适应间隔、结构性失败退避和被动流量证据。
 
-**正在用 Magpie？** monitor 可以直接把 Magpie 的请求日志当作免费存活证据；[Magpie 社区插件](https://github.com/magpie-community/plugins/tree/main/packages/modellens) 把 `modellens_probe` 和 `modellens_status` 交给你的 Agent。[Magpie 接入指南 →](integrations/magpie/)
+**正在用 Magpie？** monitor 可以直接把 Magpie 的请求日志当作免费存活证据；[Magpie 社区插件](https://github.com/magpie-community/plugins/tree/main/packages/modellens) 已经给 Agent 提供 `modellens_probe`，`modellens_status`（零 token 缓存状态）正在 PR #2635 审核中。[Magpie 接入指南 →](integrations/magpie/)
 
 ## 60 秒上手
 

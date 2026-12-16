@@ -5,7 +5,7 @@ or used to route a request.
 
 | Integration | What it does | Where |
 |---|---|---|
-| **Magpie** | The gateway ModelLens was measured on. The monitor consumes Magpie's `usage.jsonl` as zero-token liveness evidence; the community plugin `@magpie-community/tools-modellens` gives agents `modellens_probe` (opt-in live check) and `modellens_status` (cached status, zero tokens). | [`integrations/magpie/`](../integrations/magpie/) · [community package](https://github.com/magpie-community/plugins/tree/main/packages/modellens) |
+| **Magpie** | The gateway ModelLens was measured on. The monitor consumes Magpie's `usage.jsonl` as zero-token liveness evidence; the community plugin `@magpie-community/tools-modellens` gives agents `modellens_probe` (opt-in live check) and, in v0.2.0 review, `modellens_status` (cached status, zero tokens). | [`integrations/magpie/`](../integrations/magpie/) · [community package](https://github.com/magpie-community/plugins/tree/main/packages/modellens) |
 | **Open WebUI Pipe** | Fronts a gateway in Open WebUI and lists only models an audit measured alive. Fails open: an unreachable audit shows everything rather than emptying the picker. | [`integrations/openwebui/`](../integrations/openwebui/) |
 | **LiteLLM** | Generates a `model_list` containing only models that answered. LiteLLM health-checks what you configured; this decides what to configure. | [`integrations/litellm/`](../integrations/litellm/) |
 | **New API** | Model-level audit over every channel × model via New API's own channel-test endpoint, plus `--apply-prune` to remove the dead ids from channel lists (backup + `--restore`). | [`integrations/newapi/`](../integrations/newapi/) |

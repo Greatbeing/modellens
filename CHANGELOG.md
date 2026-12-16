@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+- README: the remaining `Use it everywhere` / `处处 可用` labels now join with non-breaking spaces (verified in GitHub's render); Magpie callout and docs state precisely that `modellens_probe` is already in the store while `modellens_status` is in review as PR magpie-community/plugins#2635 (checks green, awaiting maintainer merge).
+- `docs/monitor.md` points at the Magpie community plugin as a `status.json` consumer.
+
 ## 0.2.17 - 2026-12-16
 
 ### Added

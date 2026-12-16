@@ -61,7 +61,8 @@ with [benchmarks/reproduce.py](benchmarks/reproduce.py):
 
 **Running Magpie?** The monitor can read Magpie's request log as free liveness
 evidence, and the [Magpie community plugin](https://github.com/magpie-community/plugins/tree/main/packages/modellens)
-puts `modellens_probe` and `modellens_status` in front of your agents.
+already gives your agents `modellens_probe` — with `modellens_status` (zero-token
+cached state) open for review in PR #2635.
 [Magpie setup guide →](integrations/magpie/)
 
 ## 60-second start
