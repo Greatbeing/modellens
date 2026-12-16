@@ -291,5 +291,109 @@ class MonitorRunTest(unittest.TestCase):
         self.assertEqual(summary["alive"], 1)
 
 
+class CatalogChangeTest(unittest.TestCase):
+    """The gateway's /models list changes over time; the monitor must notice
+    new models and probe them without being told."""
+
+    NOW = 1_700_000_000.0
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.cfg = os.path.join(self.tmp, "config.json")
+        with open(self.cfg, "w", encoding="utf-8") as fh:
+            json.dump({"endpoints": [{"name": "gw", "base_url": "http://gw/v1"}]}, fh)
+        self.data = os.path.join(self.tmp, "history.json")
+        self.status = os.path.join(self.tmp, "status.json")
+
+    def _mon(self, **kw):
+        ctx = M.Context(self.cfg, self.data)
+        return MON.Monitor(ctx, ctx.endpoints[0], self.status,
+                           now_fn=lambda: self.NOW, sleep_fn=lambda s: None, **kw)
+
+    def test_added_model_is_recorded(self):
+        mon = self._mon()
+        with mock.patch.object(M, "discover_models",
+                               side_effect=[["a", "b"], ["a", "b", "c"]]):
+            mon.models(self.NOW)
+            got = mon.models(self.NOW + 601)
+        self.assertEqual(got, ["a", "b", "c"])
+        self.assertEqual(mon.catalog_events,
+                         [{"at": iso(self.NOW + 601), "change": "added", "model": "c"}])
+
+    def test_removed_model_is_recorded(self):
+        mon = self._mon()
+        with mock.patch.object(M, "discover_models",
+                               side_effect=[["a", "b"], ["a"]]):
+            mon.models(self.NOW)
+            mon.models(self.NOW + 601)
+        self.assertEqual(mon.catalog_events[0]["change"], "removed")
+        self.assertEqual(mon.catalog_events[0]["model"], "b")
+
+    def test_added_model_is_probed_on_the_next_pass(self):
+        st = M.Store(self.data)
+        st.append([probe_row("a", True, probed_at=iso(self.NOW - 10)),
+                   probe_row("b", True, probed_at=iso(self.NOW - 10))])
+        mon = self._mon()
+        seen = []
+
+        def fake(ep, model, check_stream=True):
+            seen.append(model)
+            return probe_row(model, True, probed_at=iso(self.NOW + 601))
+
+        with mock.patch.object(M, "discover_models",
+                               side_effect=[["a", "b"], ["a", "b", "c"]]), \
+             mock.patch.object(M, "probe_model", side_effect=fake):
+            mon.models(self.NOW)
+            mon.models(self.NOW + 601)
+            mon.run_once(self.NOW + 601)
+        self.assertEqual(seen, ["c"])   # a/b still fresh; the new model is probed first
+
+    def test_catalog_changes_persist_across_restart(self):
+        mon = self._mon()
+        with mock.patch.object(M, "discover_models",
+                               side_effect=[["a"], ["a", "c"]]):
+            mon.models(self.NOW)
+            mon.models(self.NOW + 601)
+            mon.write_status(self.NOW + 601)
+        again = self._mon()
+        self.assertEqual(again.catalog_events, mon.catalog_events)
+        # same list again: no duplicate event
+        with mock.patch.object(M, "discover_models", return_value=["a", "c"]):
+            again.models(self.NOW + 1202)
+        self.assertEqual(len(again.catalog_events), 1)
+
+    def test_catalog_webhook_event(self):
+        mon = self._mon(webhook="http://hook.test/x")
+        with mock.patch.object(M, "discover_models",
+                               side_effect=[["a"], ["a", "c"]]), \
+             mock.patch.object(MON.urllib.request, "urlopen") as up:
+            mon.models(self.NOW)
+            mon.models(self.NOW + 601)
+        up.assert_called_once()
+        body = json.loads(up.call_args[0][0].data.decode("utf-8"))
+        self.assertEqual(body["event"], "catalog")
+        self.assertEqual(body["added"], ["c"])
+        self.assertEqual(body["removed"], [])
+
+    def test_status_document_and_markdown_show_catalog_changes(self):
+        mon = self._mon()
+        with mock.patch.object(M, "discover_models",
+                               side_effect=[["a"], ["a", "c"]]):
+            mon.models(self.NOW)
+            mon.models(self.NOW + 601)
+            status = mon.write_status(self.NOW + 601)
+        self.assertEqual(status["catalog"]["changes"][0]["model"], "c")
+        self.assertEqual(status["catalog"]["total"], 2)
+        md = MON.render_status_md(status)
+        self.assertIn("## Catalog changes", md)
+        self.assertIn("`c` new", md)
+
+    def test_first_discovery_does_not_report_everything_as_new(self):
+        mon = self._mon()          # no previous status -> _catalog_ids is None
+        with mock.patch.object(M, "discover_models", return_value=["a", "b"]):
+            mon.models(self.NOW)
+        self.assertEqual(mon.catalog_events, [])
+
+
 if __name__ == "__main__":
     unittest.main()

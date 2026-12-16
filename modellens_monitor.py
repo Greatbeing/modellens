@@ -27,6 +27,7 @@ STATUS_SCHEMA = "modellens/status@1"
 STATE_ALIVE = "alive"
 STATE_DOWN = "down"
 STATE_UNKNOWN = "unknown"
+KEEP_CATALOG_EVENTS = 100
 
 
 def _now_iso(now: float | None = None) -> str:
@@ -95,7 +96,8 @@ def pick_due(models: list[str], states: dict, now: float,
 def build_status(gateway: str, models: list[str], states: dict, now: float,
                  alive_interval: float, down_interval: float,
                  transitions: list[dict], version: str | None = None,
-                 advertised: int | None = None) -> dict:
+                 advertised: int | None = None,
+                 catalog: dict | None = None) -> dict:
     """The live status document (schema modellens/status@1).
 
     ``advertised`` is the gateway's full catalog size; ``monitored`` is the
@@ -127,7 +129,7 @@ def build_status(gateway: str, models: list[str], states: dict, now: float,
     order = {STATE_ALIVE: 0, STATE_DOWN: 1, STATE_UNKNOWN: 2}
     entries.sort(key=lambda e: (order[e["state"]], e["id"]))
     total = len(models)
-    return {
+    out = {
         "schema": STATUS_SCHEMA,
         "gateway": gateway,
         "updated_at": _now_iso(now),
@@ -144,6 +146,9 @@ def build_status(gateway: str, models: list[str], states: dict, now: float,
         "models": entries,
         "transitions": list(transitions),
     }
+    if catalog is not None:
+        out["catalog"] = catalog
+    return out
 
 
 def render_status_md(status: dict) -> str:
@@ -162,6 +167,13 @@ def render_status_md(status: dict) -> str:
             verb = "went down" if t.get("to") == STATE_DOWN else "recovered"
             reason = f" ({t.get('fail')})" if t.get("fail") else ""
             lines.append(f"- {t.get('at')} — `{t.get('model')}` {verb}{reason}")
+        lines.append("")
+    catalog_changes = (status.get("catalog") or {}).get("changes") or []
+    if catalog_changes:
+        lines += ["## Catalog changes", ""]
+        for c in reversed(catalog_changes[-20:]):
+            verb = "new" if c.get("change") == "added" else "gone"
+            lines.append(f"- {c.get('at')} — `{c.get('model')}` {verb}")
         lines.append("")
     alive = [m for m in status["models"] if m["state"] == STATE_ALIVE]
     down = [m for m in status["models"] if m["state"] == STATE_DOWN]
@@ -225,7 +237,15 @@ class Monitor:
         self.now_fn = now_fn
         self.sleep_fn = sleep_fn
         self.out = out if out is not None else sys.stderr
-        self.transitions = self._load_transitions()
+        prev = self._load_previous_status()
+        self.transitions = [t for t in (prev.get("transitions") or [])
+                            if isinstance(t, dict)][-self.keep_transitions:]
+        prev_catalog = prev.get("catalog") if isinstance(prev.get("catalog"), dict) else {}
+        self.catalog_events = [e for e in (prev_catalog.get("changes") or [])
+                               if isinstance(e, dict)][-KEEP_CATALOG_EVENTS:]
+        prev_ids = prev_catalog.get("ids")
+        self._catalog_ids: set[str] | None = (
+            {x for x in prev_ids if isinstance(x, str)} if isinstance(prev_ids, list) and prev_ids else None)
         self._models: list[str] | None = None
         self._models_at = 0.0
         self._advertised = 0
@@ -237,16 +257,13 @@ class Monitor:
         except Exception:
             pass
 
-    def _load_transitions(self) -> list[dict]:
+    def _load_previous_status(self) -> dict:
         try:
             with open(self.status_path, encoding="utf-8") as fh:
                 data = json.load(fh)
-            rows = data.get("transitions")
-            if isinstance(rows, list):
-                return [t for t in rows if isinstance(t, dict)][-self.keep_transitions:]
+            return data if isinstance(data, dict) else {}
         except (OSError, ValueError):
-            pass
-        return []
+            return {}
 
     def models(self, now: float) -> list[str]:
         """The gateway's advertised models, refreshed on discover_interval."""
@@ -259,6 +276,12 @@ class Monitor:
                 self._log(f"discover failed: {exc}")
             if fresh:
                 self._advertised = len(fresh)
+                if self._catalog_ids is not None:
+                    added = sorted(set(fresh) - self._catalog_ids)
+                    removed = sorted(self._catalog_ids - set(fresh))
+                    if added or removed:
+                        self._record_catalog_changes(added, removed, now)
+                self._catalog_ids = set(fresh)
                 if self.contains:
                     fresh = [m for m in fresh if self.contains in m.lower()]
                 self._models = fresh
@@ -267,6 +290,26 @@ class Monitor:
                 self._models = []
         return self._models
 
+    def _record_catalog_changes(self, added: list[str], removed: list[str], now: float) -> None:
+        """The gateway's /models catalog changed: record it and tell the webhook.
+
+        A newly listed model is exactly the thing a monitor exists to catch:
+        it has no evidence yet, so pick_due puts it first and it gets probed in
+        the next batch. Removed models leave the monitored list on this same
+        refresh.
+        """
+        at = _now_iso(now)
+        for m in added:
+            self.catalog_events.append({"at": at, "change": "added", "model": m})
+        for m in removed:
+            self.catalog_events.append({"at": at, "change": "removed", "model": m})
+        if len(self.catalog_events) > KEEP_CATALOG_EVENTS:
+            del self.catalog_events[:-KEEP_CATALOG_EVENTS]
+        self._log(f"[catalog] +{len(added)} added, -{len(removed)} removed"
+                  + (f": {', '.join(added[:5])}" if added else ""))
+        if self.webhook:
+            self._notify({"event": "catalog", "at": at,
+                          "added": added, "removed": removed})
     # -- probing ---------------------------------------------------------
     def probe_one(self, model: str, old_state: str) -> dict:
         row = ml.probe_model(self.ep, model, check_stream=self.check_stream)
@@ -332,10 +375,14 @@ class Monitor:
         now = self.now_fn() if now is None else now
         models = self.models(now)
         states = derive_states(self.ctx.store.rows, self.ep.name)
+        catalog = {"checked_at": _now_iso(now), "total": self._advertised or len(models),
+                   "ids": sorted(self._catalog_ids) if self._catalog_ids else [],
+                   "changes": list(self.catalog_events)}
         status = build_status(self.ep.name, models, states, now,
                               self.alive_interval, self.down_interval,
                               self.transitions,
-                              advertised=self._advertised or None)
+                              advertised=self._advertised or None,
+                              catalog=catalog)
         _atomic_write(self.status_path,
                       json.dumps(status, ensure_ascii=False, indent=2) + "\n")
         md_path = os.path.splitext(self.status_path)[0] + ".md"

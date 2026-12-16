@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.11 - 2026-12-16
+
+### Added
+- `modellens-monitor` now detects catalog changes: every `--discover-interval` it re-reads `/models` and diffs against the previous list. Newly listed models are recorded in `catalog.changes` (and `{"event":"catalog",...}` to `--webhook`) and get probed on the next pass (they have no evidence so pick_due puts them first). Removed models drop out of the list. The full catalog ids are persisted in `status.json` so changes survive a restart.
 ## 0.2.10 - 2026-12-16
 
 ### Added

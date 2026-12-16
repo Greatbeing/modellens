@@ -392,6 +392,11 @@ modellens-monitor --config config.json --data history.json --status status.json
   self-inflicted 429s in testing). `--batch` caps how many models one pass probes.
 - **Transitions** — `alive → down` and `down → alive` are recorded in
   `status.json` (last 100) and printed; `--webhook URL` POSTs each one as JSON.
+- **Catalog changes** — every `--discover-interval` (default 600s) it re-reads
+  `/models` and diffs it against the previous list: newly listed models are
+  recorded in `catalog.changes` (and a `{"event":"catalog",…}` POST to
+  `--webhook`) and get probed on the next pass — a newly added free model has
+  no evidence yet so it goes first. Removed models drop out of the list.
 - **Two files** — `status.json` (schema `modellens/status@1`) and `status.md`.
 
 `--once` probes up to `--batch` due models, writes status and exits (cron /
@@ -413,7 +418,11 @@ systemd-timer friendly). `--no-stream` halves the requests per probe;
   "transitions": [
     {"at": "2026-12-16T00:55:00Z", "model": "auto/x", "from": "alive", "to": "down",
      "fail": "quota / rate limit (429)"}
-  ]
+  ],
+  "catalog": {"checked_at": "2026-12-16T01:00:00Z", "total": 359,
+              "ids": ["agnes/agnes-3.0-flash"],
+              "changes": [{"at": "2026-12-16T01:00:00Z", "change": "added",
+                           "model": "auto/new-free:free"}]}
 }
 ```
 
