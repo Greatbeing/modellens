@@ -103,6 +103,10 @@ JSON `{"gateway": ..., "at": ..., "model": ..., "from": ..., "to": ...,
 - `intervals_s`, `transitions`, `catalog` (`checked_at`, `total`, `ids`,
   `changes`), `usage` (`log`, `offset`, `max_age_s`, `models`)
 
+Magpie's community tools plugin reads this file for its zero-token
+`modellens_status` tool (v0.2.0 in review, 2026-12-16). Setup:
+[integrations/magpie](../integrations/magpie/README.md).
+
 ## systemd
 
 `deploy/modellens-monitor.service` ships a unit tuned for quota: four hours for

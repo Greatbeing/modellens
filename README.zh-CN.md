@@ -38,7 +38,7 @@ ModelLens 测量列表仅仅宣称的东西。八项能力，共用一份历史�
 | 📋&nbsp;**审计** | 一条命令，生成整个网关可分享的 Markdown + JSON 报告：宣称 vs 存活、延迟、失败分布、逐模型结论。`--passes` 增强证据；`--json` 输出 `modellens/audit@1`。 | “把整个目录的真相给我看——并且能交给别人。” |
 | 📡&nbsp;**监控** | 常驻运行。只探到期的模型（自适应间隔 + 结构性失败退避），发现**新增与下架**的模型，记录上下线，还能把网关自己的请求日志当作**零 token 证据**。输出 `status.json` + `status.md`。 | “模型挂了或上新了告诉我——但别每小时重探 150 个死模型。” |
 | 🧭&nbsp;**路由** | OpenAI 兼容代理：`model: "auto"`（或 `auto:fast` / `auto:capable` / `auto:cheap` / `auto:balanced`）路由到实测最好的模型，带故障转移、熔断、粘性会话、成本上限、能力门槛和 Prometheus 指标。真实模型 ID 原样透传。 | “我的路由器挑列表第一个——恰好是最慢或最死的那个。” |
-| 🔌&nbsp;**处处可用** | MCP 服务器（六个给 Agent 用的工具）、Open WebUI Pipe（把死模型从选择器里藏掉）、LiteLLM `model_list` 生成器、New API 渠道×模型审计 + `--apply-prune` 清理、公开 JSON API 和 shields 徽章。 | “界面里还显示死模型”；“Agent 不知道哪个模型能用”；“New API 一个测试模型活着就判整条渠道健康。” |
+| 🔌&nbsp;**处处&nbsp;可用** | MCP 服务器（六个给 Agent 用的工具）、Open WebUI Pipe（把死模型从选择器里藏掉）、LiteLLM `model_list` 生成器、New API 渠道×模型审计 + `--apply-prune` 清理、公开 JSON API 和 shields 徽章。 | “界面里还显示死模型”；“Agent 不知道哪个模型能用”；“New API 一个测试模型活着就判整条渠道健康。” |
 
 所有能力共用一份 `history.json` 和同一套评分模型：
 **发现 → 探测 → 排名 → 推荐 → 路由**；**审计**用来看清一次完整现状，**监控**用来持续维护。
