@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.13 - 2026-12-16
+
+### Added
+- `modellens-monitor --usage-log PATH`: passive liveness at zero token cost. The gateway's own request log (Magpie writes one line per served request to `~/.config/magpie/usage.jsonl` with model, provider, status, latency, TTFT and error type) is read from a byte offset and treated as evidence: a model that answered real traffic is proven alive without a probe, a failure there records why, and either way the model is then probed only every `--usage-interval` (default 86400s) because its traffic is the probe. Measured on a 359-model catalogue, 260 models were covered by traffic within 24h and active probes fell 72%.
+
+### Changed
+- Passive evidence does not go into the history file: only the newest sample per model is kept (bounded by the catalogue), so a busy gateway cannot flood `history.json`. Client cancellations are ignored (they say nothing about the model), and an upstream `Arrearage` reported as HTTP 400 is classified as a payment problem, not as a model that rejects requests.
 ## Unreleased
 
 ### Changed

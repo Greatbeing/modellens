@@ -13,6 +13,7 @@ The probe is the same real completion `probe` uses — no synthetic health score
 from __future__ import annotations
 
 import argparse
+import datetime
 import json
 import os
 import sys
@@ -39,6 +40,152 @@ STRUCTURAL_STATUSES = frozenset({400, 402, 403, 404, 410})
 
 def _now_iso(now: float | None = None) -> str:
     return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() if now is None else now))
+
+
+# Magpie's usage log records every served request. Reading it costs nothing: a
+# model that just answered a real user request is proven alive without a probe.
+# `err_type` values that name the HTTP status are used as-is; the rest are
+# mapped so they land in the same failure buckets as active probes.
+USAGE_STATUS_BY_ERR = {
+    "arrearage": 402,
+    "permission_error": 403,
+    "authentication_error": 401,
+    "not_found_error": 404,
+    "rate_limit_error": 429,
+    "insufficient_quota": 429,
+    "invalid_request_error": 400,
+    "overloaded_error": 503,
+    "service_unavailable": 503,
+}
+
+
+def _usage_status(obj: dict) -> int | None:
+    """HTTP-ish status for one usage entry, or None to ignore the entry."""
+    etype = str(obj.get("err_type") or "").strip().lower()
+    err = str(obj.get("err") or "").strip()
+    stop = str(obj.get("stop") or "").lower()
+    # A client cancellation says nothing about the model: neither alive nor dead.
+    if "cancel" in etype or "cancel" in stop:
+        return None
+    try:
+        status = int(obj.get("status"))
+    except (TypeError, ValueError):
+        status = None
+    if not err and (status in (None, 200)):
+        return 200
+    # err_type is more specific than the status: Magpie reports an upstream
+    # "Arrearage" as HTTP 400, but it is an account/payment problem, not a
+    # request the model rejected. Map the type first, then fall back.
+    if etype.isdigit():
+        return int(etype)
+    if etype in USAGE_STATUS_BY_ERR:
+        return USAGE_STATUS_BY_ERR[etype]
+    if status is not None and status >= 400:
+        return status
+    if "rate limit" in err.lower() or "quota" in err.lower():
+        return 429
+    return 500 if err else 200
+
+
+def read_usage(path: str, offset: int, max_age_s: float, now: float,
+               endpoint: str) -> tuple[dict, int]:
+    """Tail a Magpie usage log into passive evidence, model -> latest sample.
+
+    Returns the evidence map and the byte offset to resume from. Only the newest
+    sample per model is kept, so the result is bounded by the catalogue size and
+    the history store is never flooded with log rows.
+    """
+    evidence: dict[str, dict] = {}
+    try:
+        size = os.path.getsize(path)
+    except OSError:
+        return evidence, 0
+    if offset > size:          # the log was rotated or truncated
+        offset = 0
+    try:
+        with open(path, "rb") as fh:
+            fh.seek(offset)
+            while True:
+                raw = fh.readline()
+                if not raw:
+                    break
+                offset = fh.tell()
+                if not raw.strip():
+                    continue
+                try:
+                    obj = json.loads(raw.decode("utf-8", "replace"))
+                except ValueError:
+                    continue
+                if not isinstance(obj, dict):
+                    continue
+                ts = _parse_offset_ts(obj.get("t"))
+                if ts is None or now - ts > max_age_s:
+                    continue
+                status = _usage_status(obj)
+                if status is None:
+                    continue
+                # `req` is what the client asked for (a routing group or a
+                # provider/model id); `model` is what actually served it.
+                # Only ids of the form the catalogue uses ("provider/model" or
+                # "group/x"); a bare served name would never match a model id
+                # and would just pad the evidence map.
+                ids = {str(obj.get(k) or "").strip() for k in ("req", "model")}
+                ids = {m for m in ids if "/" in m}
+                ok = status == 200
+                for model in ids:
+                    if not model:
+                        continue
+                    prev = evidence.get(model)
+                    if prev is not None and prev["probed_ts"] >= ts:
+                        continue
+                    evidence[model] = {
+                        "state": STATE_ALIVE if ok else STATE_DOWN,
+                        "status": status,
+                        "fail": None if ok else ml._failure_class({"status": status}),
+                        "latency_ms": obj.get("ms") if ok else None,
+                        "ttft_ms": obj.get("ttft_ms") if ok else None,
+                        "probed_at": _now_iso(ts),
+                        "probed_ts": ts,
+                        "source": "usage",
+                    }
+    except OSError:
+        pass
+    return evidence, offset
+
+
+def _parse_offset_ts(value) -> float | None:
+    """Parse an ISO-8601 timestamp that carries an offset (usage log format)."""
+    if not isinstance(value, str) or not value:
+        return None
+    text = value.strip().replace("Z", "+00:00")
+    if "." in text:
+        head, _, tail = text.partition(".")
+        i = 0
+        while i < len(tail) and tail[i].isdigit():
+            i += 1
+        text = f"{head}.{tail[:i][:6]}{tail[i:]}"
+    try:
+        return datetime.datetime.fromisoformat(text).timestamp()
+    except (ValueError, TypeError):
+        return None
+
+
+def merge_passive(states: dict, evidence: dict) -> dict:
+    """Let a newer passive sample win over an older active probe, per model."""
+    merged = dict(states)
+    for model, ev in evidence.items():
+        cur = merged.get(model)
+        if cur is not None and (cur.get("probed_ts") or 0.0) >= ev["probed_ts"]:
+            continue
+        entry = dict(ev)
+        if cur is not None:
+            # Keep the last time it was seen working, across both sources.
+            entry["last_ok_at"] = (ev["probed_at"] if ev["state"] == STATE_ALIVE
+                                   else cur.get("last_ok_at"))
+        else:
+            entry["last_ok_at"] = ev["probed_at"] if ev["state"] == STATE_ALIVE else None
+        merged[model] = entry
+    return merged
 
 
 def derive_states(rows: list[dict], endpoint: str) -> dict:
@@ -86,10 +233,19 @@ def is_structural_failure(st: dict | None) -> bool:
 
 
 def interval_for(st: dict | None, alive_interval: float, down_interval: float,
-                 structural_interval: float) -> float:
-    """Seconds before this model is due again, by what the last probe found."""
+                 structural_interval: float,
+                 usage_interval: float | None = None) -> float:
+    """Seconds before this model is due again, by what the last evidence found.
+
+    ``usage_interval`` applies to a state proven by real traffic: that traffic is
+    itself the probe — if the model breaks, the next real request records the
+    error in the log — so it needs active probing far less often than a model
+    nobody is using.
+    """
     if not st or st.get("state") == STATE_UNKNOWN:
         return 0.0
+    if usage_interval is not None and st.get("source") == "usage":
+        return usage_interval
     if st.get("state") == STATE_ALIVE:
         return alive_interval
     return structural_interval if is_structural_failure(st) else down_interval
@@ -111,7 +267,8 @@ def is_due(state: str, last_ts: float | None, now: float,
 
 def pick_due(models: list[str], states: dict, now: float,
              alive_interval: float, down_interval: float,
-             structural_interval: float | None = None) -> list[tuple[str, str]]:
+             structural_interval: float | None = None,
+             usage_interval: float | None = None) -> list[tuple[str, str]]:
     """Due models, never-probed first, then oldest-probed first.
 
     With ``structural_interval`` set, a model whose last failure was structural
@@ -124,7 +281,8 @@ def pick_due(models: list[str], states: dict, now: float,
         st = states.get(model)
         state = st["state"] if st else STATE_UNKNOWN
         last_ts = st.get("probed_ts") if st else None
-        interval = interval_for(st, alive_interval, down_interval, structural_interval)
+        interval = interval_for(st, alive_interval, down_interval, structural_interval,
+                                usage_interval)
         if state == STATE_UNKNOWN or last_ts is None or now - last_ts >= interval:
             out.append((model, state, last_ts if last_ts is not None else 0.0))
     out.sort(key=lambda t: (0 if t[1] == STATE_UNKNOWN else 1, t[2], t[0]))
@@ -136,7 +294,9 @@ def build_status(gateway: str, models: list[str], states: dict, now: float,
                  transitions: list[dict], version: str | None = None,
                  advertised: int | None = None,
                  catalog: dict | None = None,
-                 structural_interval: float | None = None) -> dict:
+                 structural_interval: float | None = None,
+                 passive: dict | None = None,
+                 usage_interval: float | None = None) -> dict:
     """The live status document (schema modellens/status@1).
 
     ``advertised`` is the gateway's full catalog size; ``monitored`` is the
@@ -149,17 +309,26 @@ def build_status(gateway: str, models: list[str], states: dict, now: float,
     entries = []
     counts = {STATE_ALIVE: 0, STATE_DOWN: 0, STATE_UNKNOWN: 0}
     structural_down = 0
+    passive_alive = 0
+    passive_down = 0
     for model in models:
         st = states.get(model)
         state = st["state"] if st else STATE_UNKNOWN
         counts[state] += 1
         if is_structural_failure(st):
             structural_down += 1
+        from_usage = bool(st) and st.get("source") == "usage"
+        if from_usage:
+            if state == STATE_ALIVE:
+                passive_alive += 1
+            elif state == STATE_DOWN:
+                passive_down += 1
         entry = {
             "id": model,
             "state": state,
             "fail": st.get("fail") if st else None,
             "fail_status": st.get("status") if st else None,
+            "evidence": "usage" if from_usage else ("probe" if st else None),
             "latency_ms": st.get("latency_ms") if st else None,
             "probed_at": st.get("probed_at") if st else None,
             "last_ok_at": st.get("last_ok_at") if st else None,
@@ -167,7 +336,8 @@ def build_status(gateway: str, models: list[str], states: dict, now: float,
         if state == STATE_UNKNOWN or not st or st.get("probed_ts") is None:
             entry["next_due_at"] = _now_iso(now)
         else:
-            interval = interval_for(st, alive_interval, down_interval, structural_interval)
+            interval = interval_for(st, alive_interval, down_interval, structural_interval,
+                                    usage_interval)
             entry["next_due_at"] = _now_iso(st["probed_ts"] + interval)
         entries.append(entry)
     order = {STATE_ALIVE: 0, STATE_DOWN: 1, STATE_UNKNOWN: 2}
@@ -179,7 +349,8 @@ def build_status(gateway: str, models: list[str], states: dict, now: float,
         "updated_at": _now_iso(now),
         "generated_by": f"modellens {version}",
         "intervals_s": {"alive": alive_interval, "down": down_interval,
-                        "structural_down": structural_interval},
+                        "structural_down": structural_interval,
+                        **({"usage": usage_interval} if usage_interval is not None else {})},
         "summary": {
             "advertised": total if advertised is None else advertised,
             "monitored": total,
@@ -187,6 +358,10 @@ def build_status(gateway: str, models: list[str], states: dict, now: float,
             "down": counts[STATE_DOWN],
             # Down models that will not recover by waiting: skip them longer.
             "structural_down": structural_down,
+            # States proven by real traffic read from the gateway's own log, at
+            # zero token cost. These never needed a probe.
+            "passive_alive": passive_alive,
+            "passive_down": passive_down,
             "unknown": counts[STATE_UNKNOWN],
             "alive_pct": round(counts[STATE_ALIVE] / total * 100.0, 1) if total else 0.0,
         },
@@ -195,6 +370,8 @@ def build_status(gateway: str, models: list[str], states: dict, now: float,
     }
     if catalog is not None:
         out["catalog"] = catalog
+    if passive is not None:
+        out["usage"] = passive
     return out
 
 
@@ -207,11 +384,17 @@ def render_status_md(status: dict) -> str:
         # Say why some models are not being re-checked often: it looks like
         # neglect otherwise.
         down_note += f" ({structural} can't recover without a change — checked rarely)"
+    passive = s.get("passive_alive") or 0
+    evidence_note = ""
+    if passive:
+        # These states came from the gateway's own traffic, so the reader knows
+        # how much of the picture cost nothing to obtain.
+        evidence_note = f" · {passive} proven by real traffic (no probe)"
     lines = [
         f"# ModelLens status — {status['gateway']}", "",
         f"_Updated {status['updated_at']} · {s['advertised']} models · "
         f"**{s['alive']} alive ({s['alive_pct']:.0f}%)** · "
-        f"{down_note} · {s['unknown']} unknown_", "",
+        f"{down_note} · {s['unknown']} unknown{evidence_note}_", "",
     ]
     transitions = status.get("transitions") or []
     if transitions:
@@ -273,7 +456,8 @@ class Monitor:
                  discover_interval: float = 600.0, check_stream: bool = True,
                  check_tools: bool = False, contains: str = "", webhook: str = "",
                  keep_transitions: int = 100, now_fn=time.time,
-                 sleep_fn=time.sleep, out=None):
+                 sleep_fn=time.sleep, out=None, usage_log: str = "",
+                 usage_max_age_s: float = 86400.0, usage_interval: float = 86400.0):
         self.ctx = ctx
         self.ep = ep
         self.status_path = status_path
@@ -292,6 +476,9 @@ class Monitor:
         self.now_fn = now_fn
         self.sleep_fn = sleep_fn
         self.out = out if out is not None else sys.stderr
+        self.usage_log = usage_log or ""
+        self.usage_max_age_s = usage_max_age_s
+        self.usage_interval = usage_interval
         prev = self._load_previous_status()
         self.transitions = [t for t in (prev.get("transitions") or [])
                             if isinstance(t, dict)][-self.keep_transitions:]
@@ -304,6 +491,11 @@ class Monitor:
         self._models: list[str] | None = None
         self._models_at = 0.0
         self._advertised = 0
+        # Passive evidence (zero tokens) from the gateway's own usage log.
+        self._usage: dict[str, dict] = {}
+        self._usage_offset = 0
+        usage_prev = prev.get("usage") if isinstance(prev.get("usage"), dict) else {}
+        self._usage_offset = int(usage_prev.get("offset") or 0)
 
     # -- helpers ---------------------------------------------------------
     def _log(self, message: str) -> None:
@@ -414,10 +606,16 @@ class Monitor:
             self.ctx.store.refresh()  # pick up rows the proxy or another writer added
         except Exception:
             pass
-        states = derive_states(self.ctx.store.rows, self.ep.name)
+        if self.usage_log:
+            fresh, self._usage_offset = read_usage(
+                self.usage_log, self._usage_offset, self.usage_max_age_s, now, self.ep.name)
+            if fresh:
+                self._usage.update(fresh)
+                self._log(f"[usage] {len(fresh)} models seen in the gateway log (no tokens)")
+        states = merge_passive(derive_states(self.ctx.store.rows, self.ep.name), self._usage)
         models = self.models(now)
         due = pick_due(models, states, now, self.alive_interval, self.down_interval,
-                       self.structural_interval)
+                       self.structural_interval, self.usage_interval)
         probed = 0
         for model, old_state in due[:self.batch]:
             self.probe_one(model, old_state)
@@ -430,16 +628,23 @@ class Monitor:
     def write_status(self, now: float | None = None) -> dict:
         now = self.now_fn() if now is None else now
         models = self.models(now)
-        states = derive_states(self.ctx.store.rows, self.ep.name)
+        states = merge_passive(derive_states(self.ctx.store.rows, self.ep.name), self._usage)
         catalog = {"checked_at": _now_iso(now), "total": self._advertised or len(models),
                    "ids": sorted(self._catalog_ids) if self._catalog_ids else [],
                    "changes": list(self.catalog_events)}
+        passive = None
+        if self.usage_log:
+            passive = {"log": self.usage_log, "offset": self._usage_offset,
+                       "max_age_s": self.usage_max_age_s,
+                       "models": len(self._usage)}
         status = build_status(self.ep.name, models, states, now,
                               self.alive_interval, self.down_interval,
                               self.transitions,
                               advertised=self._advertised or None,
                               catalog=catalog,
-                              structural_interval=self.structural_interval)
+                              structural_interval=self.structural_interval,
+                              passive=passive,
+                              usage_interval=self.usage_interval if self.usage_log else None)
         _atomic_write(self.status_path,
                       json.dumps(status, ensure_ascii=False, indent=2) + "\n")
         md_path = os.path.splitext(self.status_path)[0] + ".md"
@@ -495,6 +700,15 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--contains", default="", help="only monitor models matching this substring")
     ap.add_argument("--webhook", default="",
                     help="POST a JSON transition to this URL on up/down changes")
+    ap.add_argument("--usage-log", default="",
+                    help="Magpie usage log (usage.jsonl): every served request it holds is "
+                         "evidence a model is alive, read at zero token cost, so those models "
+                         "are never probed")
+    ap.add_argument("--usage-max-age", type=float, default=86400.0,
+                    help="ignore usage entries older than this many seconds (default 86400)")
+    ap.add_argument("--usage-interval", type=float, default=86400.0,
+                    help="seconds between probes for a model that real traffic has "
+                         "already proven (default 86400): its traffic is the probe")
     args = ap.parse_args(argv)
 
     for stream in (sys.stdout, sys.stderr):
@@ -523,10 +737,14 @@ def main(argv: list[str] | None = None) -> int:
         batch=args.batch, tick=args.tick, pace=args.pace,
         discover_interval=args.discover_interval,
         check_stream=not args.no_stream, check_tools=args.check_tools,
-        contains=args.contains, webhook=args.webhook)
+        contains=args.contains, webhook=args.webhook,
+        usage_log=args.usage_log, usage_max_age_s=args.usage_max_age,
+        usage_interval=args.usage_interval)
     sys.stderr.write(
         f"modellens-monitor: {ep.name} — alive every {args.alive_interval:g}s, "
         f"down every {args.down_interval:g}s, batch {args.batch}\n")
+    if args.usage_log:
+        sys.stderr.write(f"modellens-monitor: passive evidence from {args.usage_log}\n")
     if args.once:
         mon.run_once()
         return 0

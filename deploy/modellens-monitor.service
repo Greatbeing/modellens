@@ -21,6 +21,12 @@ EnvironmentFile=-/etc/modellens/monitor.env
 #   --alive-interval 3600   notice a failure within an hour instead of four
 #   (drop --no-stream)      also measure time-to-first-token
 # `modellens --once audit --passes 5` still measures streaming on demand.
+#
+# If the gateway keeps a request log (Magpie writes one to
+# ~/.config/magpie/usage.jsonl), add
+#   --usage-log /home/modellens/.config/magpie/usage.jsonl
+# and every served request becomes evidence at no token cost: models with real
+# traffic are then probed only once a day, because their traffic is the probe.
 ExecStart=/usr/local/bin/modellens-monitor \
     --config /etc/modellens/config.json \
     --data /var/lib/modellens/history.json \

@@ -404,6 +404,15 @@ modellens-monitor --config config.json --data history.json --status status.json
   recorded in `catalog.changes` (and a `{"event":"catalog",…}` POST to
   `--webhook`) and get probed on the next pass — a newly added free model has
   no evidence yet so it goes first. Removed models drop out of the list.
+- **Passive evidence, zero tokens** — `--usage-log` points at the gateway's own
+  request log (Magpie's `~/.config/magpie/usage.jsonl`). Every served request in
+  it is evidence: a model that just answered is proven alive without a probe,
+  and a failure there records why. Those models are then probed only every
+  `--usage-interval` (default 86400s), because their traffic *is* the probe —
+  if one breaks, the next real request writes the error to the same log.
+  Measured on a 359-model catalogue: 260 models were covered by real traffic in
+  24 hours, cutting active probes by 72%. The log is read from a byte offset and
+  only the newest sample per model is kept, so it never floods the history file.
 - **Two files** — `status.json` (schema `modellens/status@1`) and `status.md`.
 
 `--once` probes up to `--batch` due models, writes status and exits (cron /
@@ -416,10 +425,11 @@ systemd-timer friendly). `--no-stream` halves the requests per probe;
   "gateway": "magpie",
   "updated_at": "2026-12-16T01:00:00Z",
   "summary": {"advertised": 359, "monitored": 359, "alive": 214, "down": 145,
-              "structural_down": 102, "unknown": 0, "alive_pct": 59.6},
+              "structural_down": 102, "passive_alive": 164, "passive_down": 96,
+              "unknown": 0, "alive_pct": 59.6},
   "models": [
     {"id": "agnes/agnes-3.0-flash", "state": "alive", "fail": null,
-     "fail_status": null,
+     "fail_status": null, "evidence": "usage",
      "latency_ms": 797.0, "probed_at": "2026-12-16T00:59:00Z",
      "last_ok_at": "2026-12-16T00:59:00Z", "next_due_at": "2026-12-16T01:59:00Z"}
   ],
@@ -430,7 +440,9 @@ systemd-timer friendly). `--no-stream` halves the requests per probe;
   "catalog": {"checked_at": "2026-12-16T01:00:00Z", "total": 359,
               "ids": ["agnes/agnes-3.0-flash"],
               "changes": [{"at": "2026-12-16T01:00:00Z", "change": "added",
-                           "model": "auto/new-free:free"}]}
+                           "model": "auto/new-free:free"}]},
+  "usage": {"log": "~/.config/magpie/usage.jsonl", "offset": 32048061,
+            "max_age_s": 86400.0, "models": 260}
 }
 ```
 

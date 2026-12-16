@@ -501,5 +501,114 @@ class StructuralFailureTest(unittest.TestCase):
         self.assertEqual(doc["summary"]["structural_down"], 1)
 
 
+class PassiveUsageTest(unittest.TestCase):
+    """The gateway's own usage log is a probe that costs nothing.
+
+    Every served request in it proves a model alive (or records why it failed),
+    so a model with real traffic does not need to be probed at all.
+    """
+
+    NOW = 1_700_000_000.0
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.log = os.path.join(self.tmp, "usage.jsonl")
+
+    def write_log(self, *entries):
+        with open(self.log, "w", encoding="utf-8") as fh:
+            for e in entries:
+                fh.write(json.dumps(e) + "\n")
+
+    def entry(self, req, status=200, err=None, err_type=None, stop=None, ago=60, ms=900):
+        import datetime
+        t = datetime.datetime.fromtimestamp(
+            self.NOW - ago, datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f0+00:00")
+        e = {"t": t, "req": req, "model": req.split("/")[-1], "status": status, "ms": ms,
+             "ttft_ms": 300}
+        if err:
+            e["err"] = err
+        if err_type:
+            e["err_type"] = err_type
+        if stop:
+            e["stop"] = stop
+        return e
+
+    def test_ok_entry_is_evidence_of_life(self):
+        self.write_log(self.entry("gw/model-a"))
+        ev, off = MON.read_usage(self.log, 0, 86400.0, self.NOW, "gw")
+        self.assertEqual(ev["gw/model-a"]["state"], MON.STATE_ALIVE)
+        self.assertEqual(ev["gw/model-a"]["source"], "usage")
+        self.assertEqual(ev["gw/model-a"]["latency_ms"], 900)
+        self.assertGreater(off, 0)
+
+    def test_failure_entry_is_evidence_of_failure(self):
+        self.write_log(self.entry("gw/model-b", status=400, err="Access denied",
+                                  err_type="Arrearage"))
+        ev, _ = MON.read_usage(self.log, 0, 86400.0, self.NOW, "gw")
+        self.assertEqual(ev["gw/model-b"]["state"], MON.STATE_DOWN)
+        self.assertEqual(ev["gw/model-b"]["status"], 402)   # arrears, not a dead model
+
+    def test_client_cancellation_is_not_evidence(self):
+        self.write_log(self.entry("gw/model-c", err="canceled", err_type="agent_canceled",
+                                  stop="canceled"))
+        ev, _ = MON.read_usage(self.log, 0, 86400.0, self.NOW, "gw")
+        self.assertEqual(ev, {})
+
+    def test_old_entries_are_ignored(self):
+        self.write_log(self.entry("gw/model-d", ago=90000))
+        ev, _ = MON.read_usage(self.log, 0, 86400.0, self.NOW, "gw")
+        self.assertEqual(ev, {})
+
+    def test_resume_offset_does_not_reprocess(self):
+        self.write_log(self.entry("gw/model-e"))
+        ev1, off = MON.read_usage(self.log, 0, 86400.0, self.NOW, "gw")
+        ev2, off2 = MON.read_usage(self.log, off, 86400.0, self.NOW, "gw")
+        self.assertEqual(len(ev1), 1)
+        self.assertEqual(ev2, {})          # nothing new to read
+        self.assertEqual(off, off2)
+
+    def test_rotated_log_restarts_from_zero(self):
+        self.write_log(self.entry("gw/model-f"))
+        _, off = MON.read_usage(self.log, 0, 86400.0, self.NOW, "gw")
+        # A rotated log is a new, smaller file: the stored offset is past its end.
+        self.write_log(self.entry("a/b"))
+        ev, off2 = MON.read_usage(self.log, off, 86400.0, self.NOW, "gw")
+        self.assertIn("a/b", ev)
+        self.assertLess(off2, off + 1)
+
+    def test_newer_usage_beats_older_probe_and_vice_versa(self):
+        probe_states = {"a": {"state": MON.STATE_DOWN, "status": 503,
+                              "probed_ts": self.NOW - 300}}
+        ev = {"a": {"state": MON.STATE_ALIVE, "status": 200, "fail": None,
+                    "probed_at": iso(self.NOW - 60), "probed_ts": self.NOW - 60,
+                    "source": "usage", "latency_ms": 5, "ttft_ms": 1}}
+        merged = MON.merge_passive(probe_states, ev)
+        self.assertEqual(merged["a"]["state"], MON.STATE_ALIVE)
+        # an older usage sample must not override a fresher probe
+        old = {"a": {"state": MON.STATE_ALIVE, "probed_ts": self.NOW - 900,
+                     "probed_at": iso(self.NOW - 900), "source": "usage"}}
+        self.assertEqual(MON.merge_passive(probe_states, old)["a"]["state"], MON.STATE_DOWN)
+
+    def test_traffic_proven_model_is_probed_far_less_often(self):
+        states = {"m": {"state": MON.STATE_ALIVE, "probed_ts": self.NOW - 30000,
+                        "probed_at": iso(self.NOW - 30000), "source": "usage"}}
+        # 8h old: due under the 4h alive interval, not due under a 24h usage one
+        self.assertEqual(MON.pick_due(["m"], states, self.NOW, 14400, 21600, 86400),
+                         [("m", MON.STATE_ALIVE)])
+        self.assertEqual(MON.pick_due(["m"], states, self.NOW, 14400, 21600, 86400, 86400), [])
+
+    def test_status_reports_which_states_came_from_traffic(self):
+        states = {"seen": {"state": MON.STATE_ALIVE, "probed_ts": self.NOW - 60,
+                           "probed_at": iso(self.NOW - 60), "source": "usage",
+                           "latency_ms": 10}}
+        s = MON.build_status("gw", ["seen"], states, self.NOW, 3600, 21600, [],
+                             passive={"models": 1}, usage_interval=86400)
+        self.assertEqual(s["summary"]["passive_alive"], 1)
+        self.assertEqual(s["models"][0]["evidence"], "usage")
+        self.assertEqual(s["usage"], {"models": 1})
+        self.assertEqual(s["intervals_s"]["usage"], 86400)
+        self.assertIn("proven by real traffic", MON.render_status_md(s))
+
+
 if __name__ == "__main__":
     unittest.main()

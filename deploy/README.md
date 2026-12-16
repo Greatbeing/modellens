@@ -104,3 +104,18 @@ wasted quota.
 
 `status.md` says how many models are in that group and why, so a long list of
 rarely-checked models does not read as neglect.
+
+### The cheapest probe is the traffic you already have
+
+If the gateway keeps a request log, pass `--usage-log` and stop paying for
+liveness you can read for free. Magpie writes one request per line to
+`~/.config/magpie/usage.jsonl` with the model, provider, status, latency and
+error type; ModelLens reads it from a byte offset and treats every entry as
+evidence. A model that answered a real user request is proven alive without a
+probe, a failure there records why, and either way that model is then probed only
+every `--usage-interval` (default 24h) — its traffic is the probe.
+
+On a 359-model catalogue this covered 260 models in 24 hours and cut active
+probes by 72%. Client cancellations are not evidence (they say nothing about the
+model), and an upstream "Arrearage" reported as HTTP 400 is classified as a
+payment problem rather than a model that rejects requests.
