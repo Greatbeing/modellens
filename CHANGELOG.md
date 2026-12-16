@@ -2,8 +2,13 @@
 
 ## Unreleased
 
+### Added
+- `README.zh-CN.md`: full Simplified Chinese translation of the README (same structure, tables, commands, JSON example, scoring formula and honest notes), with language links at the top of both READMEs.
+- README mentions the OpenDesign Go trial-credit acknowledgement in the opening section as well as the Acknowledgements section, with the referral link.
+
 ### Changed
 - The OpenDesign Go acknowledgement in the site footer and README now links to its referral URL (`rel="sponsored noopener"` on the site).
+- README capability table: `🎯 Recommend` uses a non-breaking space so the emoji and the word stay on one line in GitHub's narrow first column.
 
 ## 0.2.15 - 2026-12-16
 

@@ -1,0 +1,332 @@
+<!-- mcp-name: io.github.Greatbeing/modellens -->
+
+<div align="center">
+
+# 🔭 ModelLens
+
+### 看清网关里哪些模型真的能用。
+
+**面向 OpenAI 兼容网关的主动探活层。** 真实补全、把你自己的流量当成免费证据，并输出一份路由、界面和 Agent 都能信任的实时状态。
+
+[![PyPI version](https://img.shields.io/pypi/v/modellens-mcp.svg?color=2563eb)](https://pypi.org/project/modellens-mcp/)
+[![PyPI downloads](https://img.shields.io/pypi/dm/modellens-mcp.svg?color=7c3aed)](https://pypistats.org/packages/modellens-mcp)
+[![Tests](https://github.com/Greatbeing/modellens/actions/workflows/test.yml/badge.svg)](https://github.com/Greatbeing/modellens/actions/workflows/test.yml)
+[![Python](https://img.shields.io/badge/python-3.9%2B-3776ab)](pyproject.toml)
+[![Zero deps](https://img.shields.io/badge/dependencies-0-16a34a)](pyproject.toml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-64748b)](LICENSE)
+<br>
+[![MCP Registry](https://img.shields.io/badge/MCP%20Registry-io.github.Greatbeing%2Fmodellens-blue)](https://registry.modelcontextprotocol.io/servers/io.github.Greatbeing/modellens)
+[![Website](https://img.shields.io/badge/website-greatbeing.github.io%2Fmodellens-2563eb)](https://greatbeing.github.io/modellens/)
+[![Magpie gateway: models alive](https://img.shields.io/endpoint?url=https%3A%2F%2Fgreatbeing.github.io%2Fmodellens%2Fapi%2Fbadge%2Fmagpie.json)](https://greatbeing.github.io/modellens/api/gateways.json)
+
+</div>
+
+**语言：** [English](README.md) · 简体中文
+
+**某网关宣称提供 359 个模型，其中 145 个（40%）从未成功回答过一次真实请求。**
+渠道级健康检查每个渠道只测一个模型，同一渠道下其余的死模型照样留在列表里。免费模型静默失败：额度耗尽、上游消失、模型名写错。
+
+ModelLens 测量列表仅仅宣称的东西。八项能力，共用一份历史记录——按需取用，或跑完整闭环：
+
+| 能力 | 你能得到什么 | 解决什么问题 |
+|---|---|---|
+| 🔎 **发现** | 读取每个已配置端点的 `/v1/models`；网关公布价格时一并带上。不发补全，不耗 token。 | “网关说有 359 个模型——实际有什么，多少钱？” |
+| 🧪 **探测** | 给每个模型发送一次真实补全——和用户会发的请求一样——记录成功率、延迟 p50/p90、流式 TTFT、工具调用支持，以及**失败原因**（400/402/403/404/410 对比 429、超时、5xx）。 | “列表里有——但它真的能答吗？多快？那个 400 是模型死了，还是它不能聊天？” |
+| 📊 **排名** | 给每个模型打分：成功率取 95% **Wilson 下界**（50%），速度（30%），稳定性（20%）。少于 5 次探测会标 `low_evidence`。 | “只答对一次的模型不该压过稳定答对四十次的——昨天的赢家也不该默认继续排第一。” |
+| 🎯 **推荐** | `fast` / `cheap` / `capable` 三档按实测证据选出最合适的模型，并附上理由与样本量。 | “这个请求现在该用哪个模型？” |
+| 📋 **审计** | 一条命令，生成整个网关可分享的 Markdown + JSON 报告：宣称 vs 存活、延迟、失败分布、逐模型结论。`--passes` 增强证据；`--json` 输出 `modellens/audit@1`。 | “把整个目录的真相给我看——并且能交给别人。” |
+| 📡 **监控** | 常驻运行。只探到期的模型（自适应间隔 + 结构性失败退避），发现**新增与下架**的模型，记录上下线，还能把网关自己的请求日志当作**零 token 证据**。输出 `status.json` + `status.md`。 | “模型挂了或上新了告诉我——但别每小时重探 150 个死模型。” |
+| 🧭 **路由** | OpenAI 兼容代理：`model: "auto"`（或 `auto:fast` / `auto:capable` / `auto:cheap` / `auto:balanced`）路由到实测最好的模型，带故障转移、熔断、粘性会话、成本上限、能力门槛和 Prometheus 指标。真实模型 ID 原样透传。 | “我的路由器挑列表第一个——恰好是最慢或最死的那个。” |
+| 🔌 **处处可用** | MCP 服务器（六个给 Agent 用的工具）、Open WebUI Pipe（把死模型从选择器里藏掉）、LiteLLM `model_list` 生成器、New API 渠道×模型审计 + `--apply-prune` 清理、公开 JSON API 和 shields 徽章。 | “界面里还显示死模型”；“Agent 不知道哪个模型能用”；“New API 一个测试模型活着就判整条渠道健康。” |
+
+所有能力共用一份 `history.json` 和同一套评分模型：
+**发现 → 探测 → 排名 → 推荐 → 路由**；**审计**用来看清一次完整现状，**监控**用来持续维护。
+
+**实测，不是口号**——本仓库自带这些数字，可用 [benchmarks/reproduce.py](benchmarks/reproduce.py) 复现：
+
+- **359 个模型 → 214 个至少答过一次；145 个从未。**
+- 这 359 个里 **72%** 在 24 小时内被真实流量覆盖——它们的存活判断不花任何 token。
+- 两台线上云机的 monitor 从约 **12,000 → 850 次探测请求/天**，靠自适应间隔、结构性失败退避和被动流量证据。
+
+## 60 秒上手
+
+```bash
+pip install modellens-mcp
+
+cat > config.json <<'EOF'
+{"endpoints": [{"name": "gw", "base_url": "https://your-gateway/v1", "api_key": "sk-..."}]}
+EOF
+
+# 每个模型一次真实补全（用 --limit/--passes 控制花费）
+modellens --config config.json --data history.json --once audit --endpoint gw --limit 50 --passes 2
+
+# 保持状态新鲜：存活模型每 4 小时探一次，从 Magpie 日志免费拿存活证据
+modellens-monitor --config config.json --data history.json --status status.json \
+  --alive-interval 14400 --usage-log ~/.config/magpie/usage.jsonl
+```
+
+`status.json` 是 `modellens/status@1`：每个模型的状态、失败原因、上次成功时间和下次到期时间。任何路由、界面或 Agent 都能读它；实时数据面板发布在 [greatbeing.github.io/modellens](https://greatbeing.github.io/modellens/#live)。
+
+**文档：** [快速开始](docs/quickstart.md) · [Monitor](docs/monitor.md) · [评分](docs/scoring.md) · [集成](docs/integrations.md) · [基准](benchmarks/README.md) · [网站](https://greatbeing.github.io/modellens/)
+
+ModelLens 免费开源（MIT），没有付费版，也没有托管服务。零依赖：只用 Python 3.9+ 标准库；[`integrations/`](integrations/) 里的可选插件运行在别的应用内部，使用宿主应用自己的库。早期的模型探测实验由 [OpenDesign Go](https://go.open-design.ai/?utm_source=affiliate&utm_medium=creator&utm_campaign=affiliate_evergreen&utm_content=aff_038&ref=d3f2ddeaef9e4c35979f48f0b744a653) 提供的试用额度支持。
+
+## 为什么
+
+如果你接入了不止一个模型供应商，你早就遇到过这些问题：
+
+- 网关宣称提供 89 个模型。真的能答的有几个？
+- 哪个是*今天*快的？昨天的答案已经过时。
+- 你的路由器永远挑列表第一项——而第一项恰好很慢。
+- 失败是隐形的，直到用户来投诉。
+
+ModelLens 让这些变得可见。它区分了“相信模型列表”和“测量模型列表”两种情况。
+
+一个线上网关的真实例子（89 个模型，探测 16 个）：
+
+```
+magpie/kilo/nvidia/nemotron-3.5-super-vl:free     97.6  100.0%    0.0%      628ms   healthy
+magpie/auto/beam-free                             96.6  100.0%    0.0%      909ms   healthy
+magpie/longcat/LongCat-2.5                        88.4  100.0%    0.0%     3104ms   mixed
+magpie/group/daily                                70.0  100.0%    0.0%    77345ms   mixed
+magpie/radeon-cloud/DeepSeek-V4.1-Flash           70.0  100.0%    0.0%    87388ms   mixed
+magpie/nvidia/deepseek-ai/deepseek-v4.1-flash     0.0    0.0%  100.0%         -    unreliable
+magpie/modelscope/Qwen/Qwen3.8-27B                 0.0    0.0%    0.0%         -    quota_blocked
+```
+
+默认路由组把一个 87 秒的模型排在第一位，而把一个 0.9 秒的模型排在第三。ModelLens 一遍就发现了。
+
+---
+
+## 安装
+
+```bash
+# 从 PyPI
+pip install modellens-mcp
+modellens --config config.json --data history.json --once ranking
+```
+
+或者直接从源码运行——零依赖，不用安装：
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Greatbeing/modellens/main/modellens.py -o modellens.py
+python3 modellens.py --config config.json --data history.json --once ranking
+```
+
+## 配置
+
+`config.json` 列出一个或多个 OpenAI 兼容端点：`name`、`base_url`，可选的 `api_key`、`models` 过滤器和 `enabled`。可选预设只预填 URL 和密钥环境变量——从不影响评分或路由。任何 OpenAI 兼容网关无需预设也能用。
+
+完整选项和预设：[docs/configuration.md](docs/configuration.md)。
+
+---
+
+## 作为 MCP 服务器运行
+
+把任何 MCP 客户端指向 `modellens`，传 `--config` 和 `--data`；通过 stdio 暴露六个工具（`list_models`、`probe`、`ranking`、`recommend`、`report`、`audit`）。`audit` 和 `report` 接受 `format: "json"`。
+
+客户端配置、DeepSeek Harness 注册方式和工具参数：[docs/mcp-server.md](docs/mcp-server.md)。
+
+---
+
+## 审计一个网关
+
+一条命令，一份可分享的报告：宣称的模型里有多少真的回答、有多快、其余的为什么失败。
+
+```bash
+modellens --config config.json --data history.json --once audit --endpoint gw --limit 100 > audit.md
+```
+
+每次探测都是一次真实补全；`--passes` 会把每个模型探测多次，以得到可发布的快照。参数、失败分类和 JSON schema：[docs/audit.md](docs/audit.md)。
+
+---
+
+## Monitor：让模型状态保持新鲜
+
+`audit` 是一次性快照，跑完即止；免费模型每小时都在变。`modellens-monitor` 常驻运行：只探到期的模型，按探测结果自适应调整节奏，并写出一个人或另一个工具都能读的实时状态文件。完整参数、成本模型和注意事项：[docs/monitor.md](docs/monitor.md)。
+
+```bash
+modellens-monitor --config config.json --data history.json --status status.json
+```
+
+- **自适应节奏**——回答过的模型在 `--alive-interval`（默认 3600 秒）后复查；下线的等待 `--down-interval`（默认 21600 秒）。从未探过的优先，其次是最久没探的。
+- **自己不会好的失败，很少检查。** 上次探测返回 400、402、403、404 或 410 的模型是被下架、欠费、无权限或拒绝聊天——等下去不会变。它们等待 `--structural-interval`（默认 86400 秒），而不是 `--down-interval`。在实测的网关上，下线模型里有 72% 和 85% 属于这一类，正是浪费配额的大部分。暂时性失败（429、超时、5xx）保持较短的间隔，因为它们真的可能恢复。
+- **串行**——一次一个探测，诚实的设置（并发测试中会造成自己打自己的 429）。`--batch` 限制每次 pass 探测多少模型。
+- **状态跃迁**——`alive → down` 与 `down → alive` 记录在 `status.json`（最近 100 条）并打印；`--webhook URL` 会把每条 POST 为 JSON。
+- **目录变化**——每个 `--discover-interval`（默认 600 秒）重新读 `/models` 并与上一次列表做 diff：新出现的模型记入 `catalog.changes`（并向 `--webhook` POST `{"event":"catalog",…}`），下一轮就会探测它——新上架的免费模型还没有证据，所以排在最前。被移除的模型从列表消失。
+- **被动证据，零 token**——`--usage-log` 指向网关自己的请求日志（Magpie 的 `~/.config/magpie/usage.jsonl`）。其中每条被服务的请求都是证据：刚回答过的模型无需探测即证明存活，失败记录下原因。之后这些模型只每 `--usage-interval`（默认 86400 秒）探测一次，因为它们的流量*本身*就是探针——哪天坏了，下一次真实请求会把错误写进同一份日志。在 359 个模型的目录上实测：24 小时内有 260 个模型被真实流量覆盖，主动探测减少 72%。日志按字节偏移读取，每个模型只保留最新样本，所以永远不会灌爆历史文件。
+- **两个文件**——`status.json`（schema `modellens/status@1`）和 `status.md`。
+
+`--once` 探测最多 `--batch` 个到期模型，写状态后退出（适合 cron / systemd-timer）。`--no-stream` 把每次探测的请求数减半；`--contains` 用模型 ID 子串限制监控范围。
+
+```json
+{
+  "schema": "modellens/status@1",
+  "gateway": "magpie",
+  "updated_at": "2026-12-16T01:00:00Z",
+  "summary": {"advertised": 359, "monitored": 359, "alive": 214, "down": 145,
+              "structural_down": 102, "passive_alive": 164, "passive_down": 96,
+              "unknown": 0, "alive_pct": 59.6},
+  "models": [
+    {"id": "agnes/agnes-3.0-flash", "state": "alive", "fail": null,
+     "fail_status": null, "evidence": "usage",
+     "latency_ms": 797.0, "probed_at": "2026-12-16T00:59:00Z",
+     "last_ok_at": "2026-12-16T00:59:00Z", "next_due_at": "2026-12-16T01:59:00Z"}
+  ],
+  "transitions": [
+    {"at": "2026-12-16T00:55:00Z", "model": "auto/x", "from": "alive", "to": "down",
+     "fail": "quota / rate limit (429)"}
+  ],
+  "catalog": {"checked_at": "2026-12-16T01:00:00Z", "total": 359,
+              "ids": ["agnes/agnes-3.0-flash"],
+              "changes": [{"at": "2026-12-16T01:00:00Z", "change": "added",
+                           "model": "auto/new-free:free"}]},
+  "usage": {"log": "~/.config/magpie/usage.jsonl", "offset": 32048061,
+            "max_age_s": 86400.0, "models": 260}
+}
+```
+
+作为服务运行：[`deploy/modellens-monitor.service`](deploy/modellens-monitor.service)。
+
+## 集成
+
+模型列表被信任并展示给人看的地方，ModelLens 最有用。
+
+| 集成 | 做什么 | 状态 |
+|---|---|---|
+| **[Open WebUI Pipe](integrations/openwebui/)** | 在 Open WebUI 里挡在网关前面，只列出审计实测存活的模型——一次线上运行里，356 个宣称的模型变成 215 个可见。失败时放行：审计读不到就显示全部，而不是清空选择器。 | ready |
+| **[LiteLLM](integrations/litellm/)** | 生成只包含应答过模型的 `model_list`。LiteLLM 对你配置的模型做健康检查；这个工具决定该配置哪些。 | ready |
+| **[New API](integrations/newapi/)** | 通过 New API 管理 API 做模型级健康审计：对每个渠道 × 它宣称的每个模型，调用 New API 自己的渠道测试端点。New API 的渠道健康只测每个渠道一个模型。`--apply-prune` 会把某渠道上失败的模型从它的模型列表移除（先写备份，可 `--restore` 撤销）；不加它则只读 + 输出 dry-run 候选。 | ready |
+| **JSON API** | [`api/gateways.json`](https://greatbeing.github.io/modellens/api/gateways.json) 和 [`api/<gateway>.json`](https://greatbeing.github.io/modellens/api/magpie.json)——任何做模型路由的东西都能读 | live |
+| **Badge** | 给任意网关 README 用的实测健康徽章（见上） | live |
+| **MCP** | 通过 MCP 提供 `audit` / `report`，支持 `format=json` | live |
+
+## 如何评分
+
+每次探测都是真实请求，所以数字是证据，不是估计。
+
+**一行公式：**
+
+```math
+\text{score} = 0.5 \times \text{success} + 0.3 \times \text{speed} + 0.2 \times \text{stability}
+```
+
+每部分都是 0–100 的数：
+
+| 部分 | 权重 | 衡量什么 | 怎么算 |
+|---|---|---|---|
+| 🎯 **成功率** | 50% | 它答不答？ | 成功率，**小样本会打折**（见下） |
+| ⚡ **速度** | 30% | 有多快？ | `100 × (1 − median / 8 s)`：0 s → 100，4 s → 50，≥ 8 s → 0 |
+| 🛡️ **稳定性** | 20% | 它会卡住或被截断吗？ | `100 − 2 × cancel rate`：0% → 100，50% → 0 |
+
+**成功率为 0% 的模型得 0 分**，无论多快。
+
+#### 为什么“小样本会打折”？
+
+一次走运的回复不是证据。ModelLens 用 [Wilson](https://en.wikipedia.org/wiki/Binomial_proportion_confidence_interval#Wilson_score_interval) 95% 置信下界来给成功率打分：*我们能有 95% 把握模型超过的成功率*。探测越少，折扣越大：
+
+| 成功的探测 | 原始成功率 | 计入的分数 |
+|---|---|---|
+| 1 / 1 | 100% | **21%** |
+| 5 / 5 | 100% | **57%** |
+| 20 / 20 | 100% | **84%** |
+| 40 / 40 | 100% | **91%** |
+
+<details>
+<summary>公式（给好奇的人）</summary>
+
+设 $n$ 次探测中成功 $k$ 次，$\hat p = k/n$，$z = 1.96$：
+
+```math
+\text{success} = 100 \times \frac{\hat p + \frac{z^2}{2n} - z\sqrt{\frac{\hat p(1-\hat p)}{n} + \frac{z^2}{4n^2}}}{1 + \frac{z^2}{n}}
+```
+
+</details>
+
+#### 计算示例
+
+| | 走运的模型 | 被证明的模型 |
+|---|---|---|
+| 证据 | 1/1 成功，150 ms | 40/40 成功，400 ms |
+| 成功率 × 0.5 | 21 × 0.5 = 10.3 | 91 × 0.5 = 45.6 |
+| 速度 × 0.3 | 98 × 0.3 = 29.4 | 95 × 0.3 = 28.5 |
+| 稳定性 × 0.2 | 100 × 0.2 = 20.0 | 100 × 0.2 = 20.0 |
+| **得分** | **59.8** | **94.1** |
+
+走运的模型更快，但被证明的模型排前面。少于 5 次探测的行同样会被标 `low_evidence`。
+
+历史按模型保存在 `history.json`（每个模型最新 200 条探测），所以用得越多排名越准。一个文件可被多个写入者共享——CLI 和 MCP 服务器通过建议性文件锁协调并在写入时合并，并发探测批次不会被覆盖；无法解析的历史文件会被复制为 `history.json.corrupt-<ts>` 保存，而不是直接被覆盖。
+
+---
+
+## 代理：按证据路由
+
+`modellens_proxy.py` 是一个 OpenAI 兼容的 `/v1/chat/completions` 代理，它根据实测证据选择模型，并在上游行为异常时故障转移。发送 `model: "auto"`（或 `auto:fast`、`auto:capable`）；真实模型 ID 原样透传。
+
+```bash
+python3 modellens_proxy.py --config config.json --data history.json
+```
+
+档位、故障转移、熔断、成本上限和配置：[docs/proxy.md](docs/proxy.md)。
+
+---
+
+## CLI
+
+`modellens.py` 同时是 CLI：`--once probe|ranking|recommend|report|audit`，可用 `--limit`、`--passes`、`--contains`、`--endpoint`、`--check-tools` 等参数。不带 `--once` 时，它通过 stdio 说 MCP。
+
+完整列表：[docs/cli.md](docs/cli.md)。
+
+---
+
+## 使用场景
+
+- **选模型之前**——`recommend(profile="fast")`
+- **某个供应商安静下来时**——`ranking` 会在你的用户发现之前显示它掉队
+- **路由器行为异常时**——比较同组成员，找出慢的那个
+- **成本控制**——找出那个很贵却从没被选中的模型
+- **接入新供应商**——探一次，看看什么真的能用
+
+---
+
+## 状态与路线图
+
+今天已经可用：发现、探测（流式/TTFT、工具调用）、按证据评分、排名、推荐、Markdown 和 JSON 报告、MCP stdio、CLI、路由代理，以及 `modellens-monitor`（自适应节奏、结构性失败退避、目录变化检测、来自 Magpie 使用日志的被动证据），外加 Open WebUI、LiteLLM 和 New API 集成。已发布的审计、公开 JSON API 和 shields 徽章在 [greatbeing.github.io/modellens](https://greatbeing.github.io/modellens/)。
+
+路线图：更多公共网关审计（需要密钥）、HuggingFace 数据集发布、更丰富的 New API 治理、覆盖更多网关。目前只支持 OpenAI 兼容的 `/v1/models`；Anthropic 和 Gemini 传输尚未实现。
+
+---
+
+## 致谢
+
+感谢 [**OpenDesign Go**](https://go.open-design.ai/?utm_source=affiliate&utm_medium=creator&utm_campaign=affiliate_evergreen&utm_content=aff_038&ref=d3f2ddeaef9e4c35979f48f0b744a653) 提供试用额度，支持了早期的模型探测实验。
+
+---
+
+## 许可证
+
+MIT。用吧，发布它，fork 它。
+
+---
+
+## 诚实说明
+
+- **探测要花 token。** 每次探测都是真实补全。`limit` 设得合理点，别每分钟探一百个模型。
+- **一次探测是弱证据。** 多次探测之后得分才有意义；报告会写 `n=1`，让你看到样本量。
+- **推荐的新鲜度只到上次探测为止。** 最近 6 小时没探过的模型会被标为 `stale`，永不推荐——在免费档，早上还健康的模型中午就可能被配额卡住。排名表显示每个模型上次探测是多久前；失败结论（`dead` / `quota_blocked` / `unreliable`）即使过期也会保留，因为它们说的是上次探测看到的情况。
+- **延迟取决于你。** 测量里包含你的网络，不只是供应商。在 Agent 所在的地方跑它。
+- **`fast` 保留 ≥90% 的成功率门槛。** 没有达标者时它会直说，而不是给你一个不稳的“快”模型。
+- **`cheap` 对价格是诚实的。** 它优先端点宣称输入/输出为 $0 的模型；没有公布价格时，就退回到可靠性、再是延迟，并明确说明——真实每 token 成本并未收集。
+- **默认串行探测。** `workers>1` 更快，但并发探测可能自己触发 429，误判模型真实质量。
+- **HTTP 200 不等于成功。** 网关经常返回 200 但带 `{"error": ...}`、空的 `choices`，或一个 HTML 页面。这些都被记为失败（带传输原因，例如 `timeout` / `dns_error`），因为只看状态码会让坏模型显得健康。
+- **`ranking`/`recommend`/`report` 只读，但并非离线。** 它们会实时 GET 各端点的 `/models` 列表（不推理，不耗 token）。
+
+## 开发
+
+零依赖，只用标准库。跑单元测试（网络已打桩，所以又快又确定）：
+
+```bash
+python -m unittest discover -s tests -v
+```
+
+`tests/test_modellens.py` 覆盖评分、结论、p95、历史存储、推荐、发现/价格解析、响应校验、流式探测、参数解析和 MCP 线协议；`tests/test_proxy.py` 端到端覆盖路由代理。CI 在每次 push 和 PR 上对 Python 3.9 到 3.13 跑整套测试。
