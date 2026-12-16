@@ -8,20 +8,21 @@
 
 **面向 OpenAI 兼容网关的主动探活层。** 真实补全、把你自己的流量当成免费证据，并输出一份路由、界面和 Agent 都能信任的实时状态。
 
-[![PyPI version](https://img.shields.io/pypi/v/modellens-mcp.svg?color=2563eb)](https://pypi.org/project/modellens-mcp/)
-[![PyPI downloads](https://img.shields.io/pypi/dm/modellens-mcp.svg?color=7c3aed)](https://pypistats.org/packages/modellens-mcp)
-[![Tests](https://github.com/Greatbeing/modellens/actions/workflows/test.yml/badge.svg)](https://github.com/Greatbeing/modellens/actions/workflows/test.yml)
-[![Python](https://img.shields.io/badge/python-3.9%2B-3776ab)](pyproject.toml)
-[![Zero deps](https://img.shields.io/badge/dependencies-0-16a34a)](pyproject.toml)
-[![License: MIT](https://img.shields.io/badge/license-MIT-64748b)](LICENSE)
+[![PyPI version](https://img.shields.io/pypi/v/modellens-mcp?style=flat-square&labelColor=0d1528&color=38bdf8)](https://pypi.org/project/modellens-mcp/)
+[![PyPI downloads](https://img.shields.io/pypi/dm/modellens-mcp?style=flat-square&labelColor=0d1528&color=8b5cf6)](https://pypistats.org/packages/modellens-mcp)
+[![Tests](https://img.shields.io/github/actions/workflow/status/Greatbeing/modellens/test.yml?branch=main&style=flat-square&labelColor=0d1528&label=tests)](https://github.com/Greatbeing/modellens/actions/workflows/test.yml)
+[![Python](https://img.shields.io/badge/Python-3.9%2B-2dd4bf?style=flat-square&labelColor=0d1528)](pyproject.toml)
+[![Zero deps](https://img.shields.io/badge/dependencies-0-2dd4bf?style=flat-square&labelColor=0d1528)](pyproject.toml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-64748b?style=flat-square&labelColor=0d1528)](LICENSE)
 <br>
-[![MCP Registry](https://img.shields.io/badge/MCP%20Registry-io.github.Greatbeing%2Fmodellens-blue)](https://registry.modelcontextprotocol.io/servers/io.github.Greatbeing/modellens)
-[![Website](https://img.shields.io/badge/website-greatbeing.github.io%2Fmodellens-2563eb)](https://greatbeing.github.io/modellens/)
-[![Magpie gateway: models alive](https://img.shields.io/endpoint?url=https%3A%2F%2Fgreatbeing.github.io%2Fmodellens%2Fapi%2Fbadge%2Fmagpie.json)](https://greatbeing.github.io/modellens/api/gateways.json)
+[![MCP Registry](https://img.shields.io/badge/MCP%20Registry-listed-8b5cf6?style=flat-square&labelColor=0d1528)](https://registry.modelcontextprotocol.io/servers/io.github.Greatbeing/modellens)
+[![Website](https://img.shields.io/badge/website-live-38bdf8?style=flat-square&labelColor=0d1528)](https://greatbeing.github.io/modellens/)
+[![Magpie community](https://img.shields.io/badge/Magpie%20community-tools--modellens-8b5cf6?style=flat-square&labelColor=0d1528)](https://github.com/magpie-community/plugins/tree/main/packages/modellens)
+[![Magpie gateway: models alive](https://img.shields.io/endpoint?url=https%3A%2F%2Fgreatbeing.github.io%2Fmodellens%2Fapi%2Fbadge%2Fmagpie.json&style=flat-square)](https://greatbeing.github.io/modellens/api/gateways.json)
 
 </div>
 
-**语言：** [English](README.md) · 简体中文
+<p align="center"><a href="README.md">English</a> · <b>简体中文</b></p>
 
 **某网关宣称提供 359 个模型，其中 145 个（40%）从未成功回答过一次真实请求。**
 渠道级健康检查每个渠道只测一个模型，同一渠道下其余的死模型照样留在列表里。免费模型静默失败：额度耗尽、上游消失、模型名写错。
@@ -30,14 +31,14 @@ ModelLens 测量列表仅仅宣称的东西。八项能力，共用一份历史�
 
 | 能力 | 你能得到什么 | 解决什么问题 |
 |---|---|---|
-| 🔎 **发现** | 读取每个已配置端点的 `/v1/models`；网关公布价格时一并带上。不发补全，不耗 token。 | “网关说有 359 个模型——实际有什么，多少钱？” |
-| 🧪 **探测** | 给每个模型发送一次真实补全——和用户会发的请求一样——记录成功率、延迟 p50/p90、流式 TTFT、工具调用支持，以及**失败原因**（400/402/403/404/410 对比 429、超时、5xx）。 | “列表里有——但它真的能答吗？多快？那个 400 是模型死了，还是它不能聊天？” |
-| 📊 **排名** | 给每个模型打分：成功率取 95% **Wilson 下界**（50%），速度（30%），稳定性（20%）。少于 5 次探测会标 `low_evidence`。 | “只答对一次的模型不该压过稳定答对四十次的——昨天的赢家也不该默认继续排第一。” |
-| 🎯 **推荐** | `fast` / `cheap` / `capable` 三档按实测证据选出最合适的模型，并附上理由与样本量。 | “这个请求现在该用哪个模型？” |
-| 📋 **审计** | 一条命令，生成整个网关可分享的 Markdown + JSON 报告：宣称 vs 存活、延迟、失败分布、逐模型结论。`--passes` 增强证据；`--json` 输出 `modellens/audit@1`。 | “把整个目录的真相给我看——并且能交给别人。” |
-| 📡 **监控** | 常驻运行。只探到期的模型（自适应间隔 + 结构性失败退避），发现**新增与下架**的模型，记录上下线，还能把网关自己的请求日志当作**零 token 证据**。输出 `status.json` + `status.md`。 | “模型挂了或上新了告诉我——但别每小时重探 150 个死模型。” |
-| 🧭 **路由** | OpenAI 兼容代理：`model: "auto"`（或 `auto:fast` / `auto:capable` / `auto:cheap` / `auto:balanced`）路由到实测最好的模型，带故障转移、熔断、粘性会话、成本上限、能力门槛和 Prometheus 指标。真实模型 ID 原样透传。 | “我的路由器挑列表第一个——恰好是最慢或最死的那个。” |
-| 🔌 **处处可用** | MCP 服务器（六个给 Agent 用的工具）、Open WebUI Pipe（把死模型从选择器里藏掉）、LiteLLM `model_list` 生成器、New API 渠道×模型审计 + `--apply-prune` 清理、公开 JSON API 和 shields 徽章。 | “界面里还显示死模型”；“Agent 不知道哪个模型能用”；“New API 一个测试模型活着就判整条渠道健康。” |
+| 🔎&nbsp;**发现** | 读取每个已配置端点的 `/v1/models`；网关公布价格时一并带上。不发补全，不耗 token。 | “网关说有 359 个模型——实际有什么，多少钱？” |
+| 🧪&nbsp;**探测** | 给每个模型发送一次真实补全——和用户会发的请求一样——记录成功率、延迟 p50/p90、流式 TTFT、工具调用支持，以及**失败原因**（400/402/403/404/410 对比 429、超时、5xx）。 | “列表里有——但它真的能答吗？多快？那个 400 是模型死了，还是它不能聊天？” |
+| 📊&nbsp;**排名** | 给每个模型打分：成功率取 95% **Wilson 下界**（50%），速度（30%），稳定性（20%）。少于 5 次探测会标 `low_evidence`。 | “只答对一次的模型不该压过稳定答对四十次的——昨天的赢家也不该默认继续排第一。” |
+| 🎯&nbsp;**推荐** | `fast` / `cheap` / `capable` 三档按实测证据选出最合适的模型，并附上理由与样本量。 | “这个请求现在该用哪个模型？” |
+| 📋&nbsp;**审计** | 一条命令，生成整个网关可分享的 Markdown + JSON 报告：宣称 vs 存活、延迟、失败分布、逐模型结论。`--passes` 增强证据；`--json` 输出 `modellens/audit@1`。 | “把整个目录的真相给我看——并且能交给别人。” |
+| 📡&nbsp;**监控** | 常驻运行。只探到期的模型（自适应间隔 + 结构性失败退避），发现**新增与下架**的模型，记录上下线，还能把网关自己的请求日志当作**零 token 证据**。输出 `status.json` + `status.md`。 | “模型挂了或上新了告诉我——但别每小时重探 150 个死模型。” |
+| 🧭&nbsp;**路由** | OpenAI 兼容代理：`model: "auto"`（或 `auto:fast` / `auto:capable` / `auto:cheap` / `auto:balanced`）路由到实测最好的模型，带故障转移、熔断、粘性会话、成本上限、能力门槛和 Prometheus 指标。真实模型 ID 原样透传。 | “我的路由器挑列表第一个——恰好是最慢或最死的那个。” |
+| 🔌&nbsp;**处处可用** | MCP 服务器（六个给 Agent 用的工具）、Open WebUI Pipe（把死模型从选择器里藏掉）、LiteLLM `model_list` 生成器、New API 渠道×模型审计 + `--apply-prune` 清理、公开 JSON API 和 shields 徽章。 | “界面里还显示死模型”；“Agent 不知道哪个模型能用”；“New API 一个测试模型活着就判整条渠道健康。” |
 
 所有能力共用一份 `history.json` 和同一套评分模型：
 **发现 → 探测 → 排名 → 推荐 → 路由**；**审计**用来看清一次完整现状，**监控**用来持续维护。
@@ -47,6 +48,8 @@ ModelLens 测量列表仅仅宣称的东西。八项能力，共用一份历史�
 - **359 个模型 → 214 个至少答过一次；145 个从未。**
 - 这 359 个里 **72%** 在 24 小时内被真实流量覆盖——它们的存活判断不花任何 token。
 - 两台线上云机的 monitor 从约 **12,000 → 850 次探测请求/天**，靠自适应间隔、结构性失败退避和被动流量证据。
+
+**正在用 Magpie？** monitor 可以直接把 Magpie 的请求日志当作免费存活证据；[Magpie 社区插件](https://github.com/magpie-community/plugins/tree/main/packages/modellens) 把 `modellens_probe` 和 `modellens_status` 交给你的 Agent。[Magpie 接入指南 →](integrations/magpie/)
 
 ## 60 秒上手
 
@@ -194,6 +197,7 @@ modellens-monitor --config config.json --data history.json --status status.json
 
 | 集成 | 做什么 | 状态 |
 |---|---|---|
+| **[Magpie](integrations/magpie/)** | ModelLens 的实测就来自 Magpie：monitor 把 Magpie 的 `usage.jsonl` 当作零 token 存活证据；社区插件 [`@magpie-community/tools-modellens`](https://github.com/magpie-community/plugins/tree/main/packages/modellens) 给 Agent 提供 `modellens_probe`（opt-in 的即时检查）和 `modellens_status`（读缓存状态，零 token；v0.2.0 审核中）。 | ready |
 | **[Open WebUI Pipe](integrations/openwebui/)** | 在 Open WebUI 里挡在网关前面，只列出审计实测存活的模型——一次线上运行里，356 个宣称的模型变成 215 个可见。失败时放行：审计读不到就显示全部，而不是清空选择器。 | ready |
 | **[LiteLLM](integrations/litellm/)** | 生成只包含应答过模型的 `model_list`。LiteLLM 对你配置的模型做健康检查；这个工具决定该配置哪些。 | ready |
 | **[New API](integrations/newapi/)** | 通过 New API 管理 API 做模型级健康审计：对每个渠道 × 它宣称的每个模型，调用 New API 自己的渠道测试端点。New API 的渠道健康只测每个渠道一个模型。`--apply-prune` 会把某渠道上失败的模型从它的模型列表移除（先写备份，可 `--restore` 撤销）；不加它则只读 + 输出 dry-run 候选。 | ready |
@@ -215,9 +219,9 @@ modellens-monitor --config config.json --data history.json --status status.json
 
 | 部分 | 权重 | 衡量什么 | 怎么算 |
 |---|---|---|---|
-| 🎯 **成功率** | 50% | 它答不答？ | 成功率，**小样本会打折**（见下） |
-| ⚡ **速度** | 30% | 有多快？ | `100 × (1 − median / 8 s)`：0 s → 100，4 s → 50，≥ 8 s → 0 |
-| 🛡️ **稳定性** | 20% | 它会卡住或被截断吗？ | `100 − 2 × cancel rate`：0% → 100，50% → 0 |
+| 🎯&nbsp;**成功率** | 50% | 它答不答？ | 成功率，**小样本会打折**（见下） |
+| ⚡&nbsp;**速度** | 30% | 有多快？ | `100 × (1 − median / 8 s)`：0 s → 100，4 s → 50，≥ 8 s → 0 |
+| 🛡️&nbsp;**稳定性** | 20% | 它会卡住或被截断吗？ | `100 − 2 × cancel rate`：0% → 100，50% → 0 |
 
 **成功率为 0% 的模型得 0 分**，无论多快。
 

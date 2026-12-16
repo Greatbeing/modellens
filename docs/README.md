@@ -17,8 +17,9 @@ Live site with the latest public audit, benchmarks and quickstart:
 | [proxy.md](proxy.md) | the OpenAI-compatible routing proxy: `auto`, failover, circuit breaker, cost ceiling |
 | [mcp-server.md](mcp-server.md) | MCP client setup, tools and parameters |
 | [cli.md](cli.md) | the `--once` command surface |
-| [integrations.md](integrations.md) | Open WebUI, LiteLLM, New API, the JSON API and the badge |
+| [integrations.md](integrations.md) | Magpie, Open WebUI, LiteLLM, New API, the JSON API and the badge |
 | [../benchmarks/README.md](../benchmarks/README.md) | the reproducible measurements behind the claims in the README |
+| [../integrations/magpie/README.md](../integrations/magpie/README.md) | Magpie usage-log evidence, the monitor setup and the community tools plugin |
 | [../integrations/newapi/README.md](../integrations/newapi/README.md) | model-level audit and cleanup for New API |
 
 The top-level [README](../README.md) is the entry point; these pages go deeper

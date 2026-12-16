@@ -10,20 +10,21 @@
 your own traffic as free evidence, and a live status any router, UI or agent
 can consume.
 
-[![PyPI version](https://img.shields.io/pypi/v/modellens-mcp.svg?color=2563eb)](https://pypi.org/project/modellens-mcp/)
-[![PyPI downloads](https://img.shields.io/pypi/dm/modellens-mcp.svg?color=7c3aed)](https://pypistats.org/packages/modellens-mcp)
-[![Tests](https://github.com/Greatbeing/modellens/actions/workflows/test.yml/badge.svg)](https://github.com/Greatbeing/modellens/actions/workflows/test.yml)
-[![Python](https://img.shields.io/badge/python-3.9%2B-3776ab)](pyproject.toml)
-[![Zero deps](https://img.shields.io/badge/dependencies-0-16a34a)](pyproject.toml)
-[![License: MIT](https://img.shields.io/badge/license-MIT-64748b)](LICENSE)
+[![PyPI version](https://img.shields.io/pypi/v/modellens-mcp?style=flat-square&labelColor=0d1528&color=38bdf8)](https://pypi.org/project/modellens-mcp/)
+[![PyPI downloads](https://img.shields.io/pypi/dm/modellens-mcp?style=flat-square&labelColor=0d1528&color=8b5cf6)](https://pypistats.org/packages/modellens-mcp)
+[![Tests](https://img.shields.io/github/actions/workflow/status/Greatbeing/modellens/test.yml?branch=main&style=flat-square&labelColor=0d1528&label=tests)](https://github.com/Greatbeing/modellens/actions/workflows/test.yml)
+[![Python](https://img.shields.io/badge/Python-3.9%2B-2dd4bf?style=flat-square&labelColor=0d1528)](pyproject.toml)
+[![Zero deps](https://img.shields.io/badge/dependencies-0-2dd4bf?style=flat-square&labelColor=0d1528)](pyproject.toml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-64748b?style=flat-square&labelColor=0d1528)](LICENSE)
 <br>
-[![MCP Registry](https://img.shields.io/badge/MCP%20Registry-io.github.Greatbeing%2Fmodellens-blue)](https://registry.modelcontextprotocol.io/servers/io.github.Greatbeing/modellens)
-[![Website](https://img.shields.io/badge/website-greatbeing.github.io%2Fmodellens-2563eb)](https://greatbeing.github.io/modellens/)
-[![Magpie gateway: models alive](https://img.shields.io/endpoint?url=https%3A%2F%2Fgreatbeing.github.io%2Fmodellens%2Fapi%2Fbadge%2Fmagpie.json)](https://greatbeing.github.io/modellens/api/gateways.json)
+[![MCP Registry](https://img.shields.io/badge/MCP%20Registry-listed-8b5cf6?style=flat-square&labelColor=0d1528)](https://registry.modelcontextprotocol.io/servers/io.github.Greatbeing/modellens)
+[![Website](https://img.shields.io/badge/website-live-38bdf8?style=flat-square&labelColor=0d1528)](https://greatbeing.github.io/modellens/)
+[![Magpie community](https://img.shields.io/badge/Magpie%20community-tools--modellens-8b5cf6?style=flat-square&labelColor=0d1528)](https://github.com/magpie-community/plugins/tree/main/packages/modellens)
+[![Magpie gateway: models alive](https://img.shields.io/endpoint?url=https%3A%2F%2Fgreatbeing.github.io%2Fmodellens%2Fapi%2Fbadge%2Fmagpie.json&style=flat-square)](https://greatbeing.github.io/modellens/api/gateways.json)
 
 </div>
 
-**Language:** English · [简体中文](README.zh-CN.md)
+<p align="center"><b>English</b> · <a href="README.zh-CN.md">简体中文</a></p>
 
 **A gateway advertised 359 models. 145 of them (40%) never answered a single
 real request.** Channel-level health checks test one model per channel, so the
@@ -35,14 +36,14 @@ history — use the ones you need, or the whole loop:
 
 | Capability | What it gives you | The problem it solves |
 |---|---|---|
-| 🔎 **Discover** | Reads `/v1/models` on every configured endpoint, with pricing when the gateway publishes it. No completion, no token. | “The gateway says it serves 359 models — what is actually there, and what does it cost?” |
-| 🧪 **Probe** | Sends each model one real completion — the same request a user would make — and records success, latency p50/p90, streaming TTFT, tool-call support, and **why** failures happen (400/402/403/404/410 vs 429, timeout, 5xx). | “It is listed — but does it answer? How fast? Is that 400 a dead model, or one that cannot chat?” |
-| 📊 **Rank** | Scores every model: success on its 95% **Wilson lower bound** (50%), speed (30%), stability (20%). Fewer than 5 probes is flagged `low_evidence`. | “A model that answered once must not outrank one proven forty times — and yesterday's winner must not stay on top by default.” |
+| 🔎&nbsp;**Discover** | Reads `/v1/models` on every configured endpoint, with pricing when the gateway publishes it. No completion, no token. | “The gateway says it serves 359 models — what is actually there, and what does it cost?” |
+| 🧪&nbsp;**Probe** | Sends each model one real completion — the same request a user would make — and records success, latency p50/p90, streaming TTFT, tool-call support, and **why** failures happen (400/402/403/404/410 vs 429, timeout, 5xx). | “It is listed — but does it answer? How fast? Is that 400 a dead model, or one that cannot chat?” |
+| 📊&nbsp;**Rank** | Scores every model: success on its 95% **Wilson lower bound** (50%), speed (30%), stability (20%). Fewer than 5 probes is flagged `low_evidence`. | “A model that answered once must not outrank one proven forty times — and yesterday's winner must not stay on top by default.” |
 | 🎯&nbsp;**Recommend** | `fast` / `cheap` / `capable` profiles choose from measured evidence, with the reason and sample size attached. | “Which model should this request use right now?” |
-| 📋 **Audit** | One command → a shareable Markdown + JSON report of the whole gateway: advertised vs alive, latency, failure breakdown, per-model verdict. `--passes` strengthens the evidence; `--json` gives `modellens/audit@1`. | “Show me the truth about my whole catalogue — and let me hand that truth to someone else.” |
-| 📡 **Monitor** | Stays running. Probes only what is due (adaptive intervals + structural-failure backoff), detects **new and removed models**, records up/down transitions, and can use the gateway's own request log as **zero-token evidence**. Writes `status.json` + `status.md`. | “Tell me when a model breaks or appears — without re-probing 150 dead models every hour.” |
-| 🧭 **Route** | OpenAI-compatible proxy: `model: "auto"` (or `auto:fast` / `auto:capable` / `auto:cheap` / `auto:balanced`) routes to the best measured model, with failover, circuit breaker, sticky sessions, cost ceiling, capability gates and Prometheus metrics. A real model id passes through untouched. | “My router picks the first entry in the list — which is the slow or dead one.” |
-| 🔌 **Use it everywhere** | MCP server (six tools for agents), Open WebUI Pipe (hide dead models from the picker), LiteLLM `model_list` generator, New API channel×model audit with `--apply-prune` cleanup, public JSON API and a shields badge. | “My UI shows dead models”; “my agent cannot tell which models work”; “New API calls the channel green because its one test model answered.” |
+| 📋&nbsp;**Audit** | One command → a shareable Markdown + JSON report of the whole gateway: advertised vs alive, latency, failure breakdown, per-model verdict. `--passes` strengthens the evidence; `--json` gives `modellens/audit@1`. | “Show me the truth about my whole catalogue — and let me hand that truth to someone else.” |
+| 📡&nbsp;**Monitor** | Stays running. Probes only what is due (adaptive intervals + structural-failure backoff), detects **new and removed models**, records up/down transitions, and can use the gateway's own request log as **zero-token evidence**. Writes `status.json` + `status.md`. | “Tell me when a model breaks or appears — without re-probing 150 dead models every hour.” |
+| 🧭&nbsp;**Route** | OpenAI-compatible proxy: `model: "auto"` (or `auto:fast` / `auto:capable` / `auto:cheap` / `auto:balanced`) routes to the best measured model, with failover, circuit breaker, sticky sessions, cost ceiling, capability gates and Prometheus metrics. A real model id passes through untouched. | “My router picks the first entry in the list — which is the slow or dead one.” |
+| 🔌&nbsp;**Use it everywhere** | MCP server (six tools for agents), Open WebUI Pipe (hide dead models from the picker), LiteLLM `model_list` generator, New API channel×model audit with `--apply-prune` cleanup, public JSON API and a shields badge. | “My UI shows dead models”; “my agent cannot tell which models work”; “New API calls the channel green because its one test model answered.” |
 
 Everything shares one `history.json` and one scoring model:
 **Discover → Probe → Rank → Recommend → Route**, with **Audit** to see the whole
@@ -57,6 +58,11 @@ with [benchmarks/reproduce.py](benchmarks/reproduce.py):
 - On two live cloud gateways the monitor went from **~12,000 → ~850 probe
   requests/day** using adaptive intervals, structural-failure backoff and
   passive usage evidence.
+
+**Running Magpie?** The monitor can read Magpie's request log as free liveness
+evidence, and the [Magpie community plugin](https://github.com/magpie-community/plugins/tree/main/packages/modellens)
+puts `modellens_probe` and `modellens_status` in front of your agents.
+[Magpie setup guide →](integrations/magpie/)
 
 ## 60-second start
 
@@ -249,6 +255,7 @@ ModelLens is most useful where a model list is trusted and shown to a person.
 
 | Integration | What it does | Status |
 |---|---|---|
+| **[Magpie](integrations/magpie/)** | ModelLens was measured on Magpie: the monitor reads Magpie's `usage.jsonl` as zero-token liveness evidence, and the community plugin [`@magpie-community/tools-modellens`](https://github.com/magpie-community/plugins/tree/main/packages/modellens) gives agents `modellens_probe` (opt-in live check) plus `modellens_status` (cached status, zero tokens; v0.2.0 in review). | ready |
 | **[Open WebUI Pipe](integrations/openwebui/)** | Fronts a gateway in Open WebUI and lists only the models an audit measured as alive — in a live run, 356 advertised models became 215 visible. Fails open: an unreachable audit shows everything rather than emptying the picker. | ready |
 | **[LiteLLM](integrations/litellm/)** | Generates a `model_list` containing only models that answered. LiteLLM health-checks what you configured; this decides what to configure. | ready |
 | **[New API](integrations/newapi/)** | Model-level health audit for a New API gateway via its admin API: every channel × every model it claims, tested with New API's own channel-test endpoint. New API's 渠道健康 tests only one model per channel. `--apply-prune` removes models that failed on a channel from its model list (backup first, `--restore` to undo); without it, read-only plus dry-run candidates. | ready |
@@ -270,9 +277,9 @@ Each part is a 0–100 number:
 
 | Part | Weight | What it measures | How it is computed |
 |---|---|---|---|
-| 🎯 **success** | 50% | Does it answer? | Success rate, **discounted for small samples** (below) |
-| ⚡ **speed** | 30% | How fast? | `100 × (1 − median / 8 s)`: 0 s → 100, 4 s → 50, ≥ 8 s → 0 |
-| 🛡️ **stability** | 20% | Does it hang or get cut off? | `100 − 2 × cancel rate`: 0% → 100, 50% → 0 |
+| 🎯&nbsp;**success** | 50% | Does it answer? | Success rate, **discounted for small samples** (below) |
+| ⚡&nbsp;**speed** | 30% | How fast? | `100 × (1 − median / 8 s)`: 0 s → 100, 4 s → 50, ≥ 8 s → 0 |
+| 🛡️&nbsp;**stability** | 20% | Does it hang or get cut off? | `100 − 2 × cancel rate`: 0% → 100, 50% → 0 |
 
 A model with **0% success scores 0**, whatever its speed.
 

@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- **Magpie integration**: `integrations/magpie/README.md` documents the continuous monitor with Magpie's `usage.jsonl`, the 14,400s / `--no-stream` Magpie cadence, and the community plugin. README (EN + ZH) gets a Magpie callout, an integrations row and a `Magpie community · tools-modellens` badge; `docs/integrations.md` and `docs/README.md` index it.
+- **`@magpie-community/tools-modellens` 0.2.0** (PR [magpie-community/plugins#2635](https://github.com/magpie-community/plugins/pull/2635)): new zero-token `modellens_status` tool reading the monitor's `status.json` (summary + named models: state, failure class, evidence, freshness; file path from user-owned plugin options; no network; missing/malformed file returns a setup hint; works with `allow_probing` off). `modellens_probe` now asks for `max_tokens: 512` with `Reply with exactly: OK` instead of `max_tokens: 1`/`ping`, so a reasoning model gets room to answer instead of being misreported as `error` while alive. Package version 0.2.0; README + registry summary (en/zh) updated; 9 tests pass, `bun scripts/check.mjs modellens` passes.
+
+### Changed
+- README badges rebuilt as a consistent `flat-square` dark-label set (PyPI version/downloads, tests via shields, Python, zero deps, license, MCP Registry, website, Magpie community, live Magpie health) with matching accent colours.
+- Language switch is now centred and minimal: `<p align="center"><b>English</b> · <a …>简体中文</a></p>` (and mirrored in the Chinese README), current language plain bold, no "Language:" label.
+- Every emoji+label in README tables uses a non-breaking space (`🔎&nbsp;**Discover**`, `🛡️&nbsp;**stability**`, and the Chinese equivalents) so GitHub's narrow first columns never split an emoji from its label.
+
 ## 0.2.16 - 2026-12-16
 
 ### Added
