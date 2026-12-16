@@ -568,6 +568,14 @@ the decision without calling any upstream — the safe way to try it in producti
 
 Behaviour worth knowing:
 
+- **Client credentials are not forwarded by default.** The proxy always
+  sends the endpoint's own `api_key` upstream, never the client's
+  `Authorization` header, so a key for one provider cannot leak to
+  another when a request is routed or failed over. Set
+  `"forward_client_auth": true` in the `proxy` section only if your
+  upstream expects the client's own credential (compatibility mode) —
+  understand that the client's key will then be sent to whichever
+  endpoint serves the request.
 - **Failover only before the first byte.** After bytes reach the client a retry
   would duplicate output and the token bill, so the error is surfaced instead.
 - **A 4xx is never retried** and never recorded as a model failure: it is the

@@ -1023,5 +1023,47 @@ class ProberToolsTest(ProxyHarness):
         self.assertEqual(self.selected(headers), "tooly")
 
 
+class ForwardClientAuthDefaultTest(ProxyHarness):
+    """Client Authorization must not leak upstream unless explicitly enabled."""
+
+    models = {"m": {}}
+    endpoint_cfg = {"api_key": "sk-endpoint-own"}
+
+    @staticmethod
+    def history(store):
+        _rows(store, "gw", "m")
+
+    def test_client_auth_not_forwarded_by_default(self):
+        status, _, _ = self.request(
+            {"model": "m",
+             "messages": [{"role": "user", "content": "hi"}]},
+            headers={"Authorization": "Bearer sk-client-secret"})
+        self.assertEqual(status, 200)
+        with Upstream.lock:
+            auth = Upstream.calls[-1]["auth"]
+        self.assertEqual(auth, "Bearer sk-endpoint-own")
+        self.assertNotIn("sk-client-secret", auth or "")
+
+
+class ForwardClientAuthOptInTest(ProxyHarness):
+    models = {"m": {}}
+    endpoint_cfg = {"api_key": "sk-endpoint-own"}
+    proxy_cfg = {"forward_client_auth": True}
+
+    @staticmethod
+    def history(store):
+        _rows(store, "gw", "m")
+
+    def test_client_auth_forwarded_only_when_enabled(self):
+        status, _, _ = self.request(
+            {"model": "m",
+             "messages": [{"role": "user", "content": "hi"}]},
+            headers={"Authorization": "Bearer sk-client-secret"})
+        self.assertEqual(status, 200)
+        with Upstream.lock:
+            auth = Upstream.calls[-1]["auth"]
+        self.assertEqual(auth, "Bearer sk-client-secret")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
