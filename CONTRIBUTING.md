@@ -46,6 +46,21 @@ documented option; do not change the default behaviour for existing users.
 - Never include real API keys, tokens or private gateway URLs in a test, a log
   or a config you commit.
 
+## Releases vs. documentation-only changes
+
+- A release (GitHub release + PyPI publish) is for a change to what users
+  install: code, runtime behaviour, packaging or CLI. README, `docs/`, `site/`
+  and benchmark wording changes go straight to `main` — they do not need a
+  version bump or a release. The site has its own deploy workflow.
+- When a release is needed, bump the version in `modellens.py`,
+  `pyproject.toml`, `server.json` and the PyPI badge in both README files, and
+  move `## Unreleased` in `CHANGELOG.md` to the new version.
+  `tests/test_version_consistency.py` fails if any copy disagrees.
+- README version badges are static `badge/PyPI-v<version>` URLs. Do not switch
+  back to `img.shields.io/pypi/v/...`: Shields caches that badge for six hours
+  (`cache-control: max-age=21600`), so it shows the previous version right
+  after a bump; a static badge changes URL with the version and cannot lag.
+
 ## Reporting a bug
 
 Open an issue with the gateway type, the model id (or a redacted one), what you

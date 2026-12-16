@@ -8,7 +8,7 @@
 
 **面向 OpenAI 兼容网关的主动探活层。** 真实补全、把你自己的流量当成免费证据，并输出一份路由、界面和 Agent 都能信任的实时状态。
 
-[![PyPI version](https://img.shields.io/pypi/v/modellens-mcp?style=flat-square&labelColor=0d1528&color=38bdf8)](https://pypi.org/project/modellens-mcp/)
+[![PyPI](https://img.shields.io/badge/PyPI-v0.2.18-38bdf8?style=flat-square&labelColor=0d1528)](https://pypi.org/project/modellens-mcp/)
 [![PyPI downloads](https://img.shields.io/pypi/dm/modellens-mcp?style=flat-square&labelColor=0d1528&color=8b5cf6)](https://pypistats.org/packages/modellens-mcp)
 [![Tests](https://img.shields.io/github/actions/workflow/status/Greatbeing/modellens/test.yml?branch=main&style=flat-square&labelColor=0d1528&label=tests)](https://github.com/Greatbeing/modellens/actions/workflows/test.yml)
 [![Python](https://img.shields.io/badge/Python-3.9%2B-2dd4bf?style=flat-square&labelColor=0d1528)](pyproject.toml)

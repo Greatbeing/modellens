@@ -10,12 +10,12 @@
 your own traffic as free evidence, and a live status any router, UI or agent
 can consume.
 
-[![PyPI version](https://img.shields.io/pypi/v/modellens-mcp?style=flat-square&labelColor=0d1528&color=38bdf8)](https://pypi.org/project/modellens-mcp/)
+[![PyPI](https://img.shields.io/badge/PyPI-v0.2.18-38bdf8?style=flat-square&labelColor=0d1528)](https://pypi.org/project/modellens-mcp/)
 [![PyPI downloads](https://img.shields.io/pypi/dm/modellens-mcp?style=flat-square&labelColor=0d1528&color=8b5cf6)](https://pypistats.org/packages/modellens-mcp)
 [![Tests](https://img.shields.io/github/actions/workflow/status/Greatbeing/modellens/test.yml?branch=main&style=flat-square&labelColor=0d1528&label=tests)](https://github.com/Greatbeing/modellens/actions/workflows/test.yml)
-[![Python](https://img.shields.io/badge/Python-3.9%2B-2dd4bf?style=flat-square&labelColor=0d1528)](pyproject.toml)
-[![Zero deps](https://img.shields.io/badge/dependencies-0-2dd4bf?style=flat-square&labelColor=0d1528)](pyproject.toml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-64748b?style=flat-square&labelColor=0d1528)](LICENSE)
+[![Python](https://img.shields.io/badge/Python-3.9%2B-2dd4bf?style=flat-square&labelColor=0d1528)](https://github.com/Greatbeing/modellens/blob/main/pyproject.toml)
+[![Zero deps](https://img.shields.io/badge/dependencies-0-2dd4bf?style=flat-square&labelColor=0d1528)](https://github.com/Greatbeing/modellens/blob/main/pyproject.toml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-64748b?style=flat-square&labelColor=0d1528)](https://github.com/Greatbeing/modellens/blob/main/LICENSE)
 <br>
 [![MCP Registry](https://img.shields.io/badge/MCP%20Registry-listed-8b5cf6?style=flat-square&labelColor=0d1528)](https://registry.modelcontextprotocol.io/servers/io.github.Greatbeing/modellens)
 [![Website](https://img.shields.io/badge/website-live-38bdf8?style=flat-square&labelColor=0d1528)](https://greatbeing.github.io/modellens/)
@@ -24,7 +24,7 @@ can consume.
 
 </div>
 
-<p align="center"><b>English</b> · <a href="README.zh-CN.md">简体中文</a></p>
+<p align="center"><b>English</b> · <a href="https://github.com/Greatbeing/modellens/blob/main/README.zh-CN.md">简体中文</a></p>
 
 **A gateway advertised 359 models. 145 of them (40%) never answered a single
 real request.** Channel-level health checks test one model per channel, so the
@@ -50,7 +50,7 @@ Everything shares one `history.json` and one scoring model:
 state once and **Monitor** to keep it current.
 
 **Measured, not promised** — this repository ships its own numbers, reproducible
-with [benchmarks/reproduce.py](benchmarks/reproduce.py):
+with [benchmarks/reproduce.py](https://github.com/Greatbeing/modellens/blob/main/benchmarks/reproduce.py):
 
 - **359 models → 214 answered at least once; 145 never did.**
 - **72%** of those 359 were covered by *real traffic* within 24 hours — their
@@ -63,7 +63,7 @@ with [benchmarks/reproduce.py](benchmarks/reproduce.py):
 evidence, and the [Magpie community plugin](https://github.com/magpie-community/plugins/tree/main/packages/modellens)
 already gives your agents `modellens_probe` — with `modellens_status` (zero-token
 cached state) open for review in PR #2635.
-[Magpie setup guide →](integrations/magpie/)
+[Magpie setup guide →](https://github.com/Greatbeing/modellens/tree/main/integrations/magpie/)
 
 ## 60-second start
 
@@ -86,13 +86,13 @@ modellens-monitor --config config.json --data history.json --status status.json 
 last worked, and when it is due next. Any router, UI or agent can read it; a
 live data panel is published at [greatbeing.github.io/modellens](https://greatbeing.github.io/modellens/#live).
 
-**Docs:** [Quickstart](docs/quickstart.md) · [Monitor](docs/monitor.md) ·
-[Scoring](docs/scoring.md) · [Integrations](docs/integrations.md) ·
-[Benchmarks](benchmarks/README.md) · [Website](https://greatbeing.github.io/modellens/)
+**Docs:** [Quickstart](https://github.com/Greatbeing/modellens/blob/main/docs/quickstart.md) · [Monitor](https://github.com/Greatbeing/modellens/blob/main/docs/monitor.md) ·
+[Scoring](https://github.com/Greatbeing/modellens/blob/main/docs/scoring.md) · [Integrations](https://github.com/Greatbeing/modellens/blob/main/docs/integrations.md) ·
+[Benchmarks](https://github.com/Greatbeing/modellens/blob/main/benchmarks/README.md) · [Website](https://greatbeing.github.io/modellens/)
 
 ModelLens is free and open source (MIT), has no paid tier and no hosted service.
 Zero dependencies: Python 3.9+ standard library only; the optional plugins in
-[`integrations/`](integrations/) run inside other apps and use their libraries.
+[`integrations/`](https://github.com/Greatbeing/modellens/tree/main/integrations/) run inside other apps and use their libraries.
 [OpenDesign Go](https://go.open-design.ai/?utm_source=affiliate&utm_medium=creator&utm_campaign=affiliate_evergreen&utm_content=aff_038&ref=d3f2ddeaef9e4c35979f48f0b744a653) is a ModelLens partner and provides the trial credits that
 support early probing experiments.
 
@@ -147,7 +147,7 @@ optional `api_key`, an optional `models` filter and `enabled`. Optional presets 
 prefill the URL and key environment variable — they never affect scoring or routing.
 Any OpenAI-compatible gateway works without one.
 
-Full options and presets: [docs/configuration.md](docs/configuration.md).
+Full options and presets: [docs/configuration.md](https://github.com/Greatbeing/modellens/blob/main/docs/configuration.md).
 
 ---
 
@@ -158,7 +158,7 @@ Point any MCP client at `modellens` with `--config` and `--data`; six tools
 stdio. `audit` and `report` accept `format: "json"`.
 
 Client configuration, DeepSeek Harness registration and tool parameters:
-[docs/mcp-server.md](docs/mcp-server.md).
+[docs/mcp-server.md](https://github.com/Greatbeing/modellens/blob/main/docs/mcp-server.md).
 
 ---
 
@@ -172,7 +172,7 @@ modellens --config config.json --data history.json --once audit --endpoint gw --
 ```
 
 Each probe is a real completion; `--passes` probes every model several times for a
-publishable snapshot. Flags, failure breakdown and the JSON schema: [docs/audit.md](docs/audit.md).
+publishable snapshot. Flags, failure breakdown and the JSON schema: [docs/audit.md](https://github.com/Greatbeing/modellens/blob/main/docs/audit.md).
 
 ---
 
@@ -181,7 +181,7 @@ publishable snapshot. Flags, failure breakdown and the JSON schema: [docs/audit.
 `audit` is one pass and stops; free models change state hourly. `modellens-monitor`
 stays running: it probes the models that are due, adapts the cadence to what it
 finds, and writes a live status file a person or another tool can read.
-Full flag reference, cost model and caveats: [docs/monitor.md](docs/monitor.md).
+Full flag reference, cost model and caveats: [docs/monitor.md](https://github.com/Greatbeing/modellens/blob/main/docs/monitor.md).
 
 ```bash
 modellens-monitor --config config.json --data history.json --status status.json
@@ -248,7 +248,7 @@ systemd-timer friendly). `--no-stream` halves the requests per probe;
 }
 ```
 
-Run it as a service: [`deploy/modellens-monitor.service`](deploy/modellens-monitor.service).
+Run it as a service: [`deploy/modellens-monitor.service`](https://github.com/Greatbeing/modellens/blob/main/deploy/modellens-monitor.service).
 
 ## Integrations
 
@@ -256,10 +256,10 @@ ModelLens is most useful where a model list is trusted and shown to a person.
 
 | Integration | What it does | Status |
 |---|---|---|
-| **[Magpie](integrations/magpie/)** | ModelLens was measured on Magpie: the monitor reads Magpie's `usage.jsonl` as zero-token liveness evidence, and the community plugin [`@magpie-community/tools-modellens`](https://github.com/magpie-community/plugins/tree/main/packages/modellens) gives agents `modellens_probe` (opt-in live check) plus `modellens_status` (cached status, zero tokens; v0.2.0 in review). | ready |
-| **[Open WebUI Pipe](integrations/openwebui/)** | Fronts a gateway in Open WebUI and lists only the models an audit measured as alive — in a live run, 356 advertised models became 215 visible. Fails open: an unreachable audit shows everything rather than emptying the picker. | ready |
-| **[LiteLLM](integrations/litellm/)** | Generates a `model_list` containing only models that answered. LiteLLM health-checks what you configured; this decides what to configure. | ready |
-| **[New API](integrations/newapi/)** | Model-level health audit for a New API gateway via its admin API: every channel × every model it claims, tested with New API's own channel-test endpoint. New API's 渠道健康 tests only one model per channel. `--apply-prune` removes models that failed on a channel from its model list (backup first, `--restore` to undo); without it, read-only plus dry-run candidates. | ready |
+| **[Magpie](https://github.com/Greatbeing/modellens/tree/main/integrations/magpie/)** | ModelLens was measured on Magpie: the monitor reads Magpie's `usage.jsonl` as zero-token liveness evidence, and the community plugin [`@magpie-community/tools-modellens`](https://github.com/magpie-community/plugins/tree/main/packages/modellens) gives agents `modellens_probe` (opt-in live check) plus `modellens_status` (cached status, zero tokens; v0.2.0 in review). | ready |
+| **[Open WebUI Pipe](https://github.com/Greatbeing/modellens/tree/main/integrations/openwebui/)** | Fronts a gateway in Open WebUI and lists only the models an audit measured as alive — in a live run, 356 advertised models became 215 visible. Fails open: an unreachable audit shows everything rather than emptying the picker. | ready |
+| **[LiteLLM](https://github.com/Greatbeing/modellens/tree/main/integrations/litellm/)** | Generates a `model_list` containing only models that answered. LiteLLM health-checks what you configured; this decides what to configure. | ready |
+| **[New API](https://github.com/Greatbeing/modellens/tree/main/integrations/newapi/)** | Model-level health audit for a New API gateway via its admin API: every channel × every model it claims, tested with New API's own channel-test endpoint. New API's 渠道健康 tests only one model per channel. `--apply-prune` removes models that failed on a channel from its model list (backup first, `--restore` to undo); without it, read-only plus dry-run candidates. | ready |
 | **JSON API** | [`api/gateways.json`](https://greatbeing.github.io/modellens/api/gateways.json) and [`api/<gateway>.json`](https://greatbeing.github.io/modellens/api/magpie.json) — anything that routes models can read them | live |
 | **Badge** | A measured health badge for any gateway README (see above) | live |
 | **MCP** | `audit` / `report` over MCP with `format=json` | live |
@@ -341,7 +341,7 @@ a model from measured evidence and fails over when upstream misbehaves. Send
 python3 modellens_proxy.py --config config.json --data history.json
 ```
 
-Profiles, failover, circuit breaker, cost ceiling and configuration: [docs/proxy.md](docs/proxy.md).
+Profiles, failover, circuit breaker, cost ceiling and configuration: [docs/proxy.md](https://github.com/Greatbeing/modellens/blob/main/docs/proxy.md).
 
 ---
 
@@ -351,7 +351,7 @@ Profiles, failover, circuit breaker, cost ceiling and configuration: [docs/proxy
 flags such as `--limit`, `--passes`, `--contains`, `--endpoint`, `--check-tools`.
 Without `--once` it speaks MCP over stdio.
 
-Full list: [docs/cli.md](docs/cli.md).
+Full list: [docs/cli.md](https://github.com/Greatbeing/modellens/blob/main/docs/cli.md).
 
 ---
 

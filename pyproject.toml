@@ -27,9 +27,9 @@ classifiers = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/Greatbeing/modellens"
-Website = "https://greatbeing.github.io/modellens/"
+Homepage = "https://greatbeing.github.io/modellens/"
 Documentation = "https://github.com/Greatbeing/modellens/tree/main/docs"
+Changelog = "https://github.com/Greatbeing/modellens/blob/main/CHANGELOG.md"
 Repository = "https://github.com/Greatbeing/modellens"
 Issues = "https://github.com/Greatbeing/modellens/issues"
 

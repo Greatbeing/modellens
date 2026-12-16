@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- README version badge no longer lags a release. Shields caches its dynamic PyPI badge for six hours (`cache-control: max-age=21600`), so after a bump it showed the previous version. Both READMEs now use a static `badge/PyPI-v<version>` URL that changes with the version, and new `tests/test_version_consistency.py` fails if `modellens.SERVER_VERSION`, `pyproject.toml`, `server.json`, the latest CHANGELOG heading or either README badge disagree.
+- README (EN) relative links are absolute GitHub URLs so they also resolve on PyPI, where relative targets become `pypi.org/project/modellens-mcp/docs/...` (404). This includes the language switch, docs, integrations, deploy unit and benchmarks.
+- Site: test count in the loop/footer updated from 319 to 321 after adding the version-consistency tests.
+
+### Changed
+- GitHub repository **About** now has Homepage = https://greatbeing.github.io/modellens/ (plus refreshed description and topics `magpie`, `llm-gateway`).
+- `pyproject.toml` project URLs: Homepage points to the Pages site, the duplicate Website entry is gone, Changelog is added.
+- `CONTRIBUTING.md`: documented that README / docs / site changes go straight to main with no version bump or release; releases are only for changes to what users install. README version badges must stay static.
+
 ## 0.2.18 - 2026-12-16
 
 ### Changed
