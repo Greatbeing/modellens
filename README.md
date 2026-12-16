@@ -28,13 +28,23 @@ real request.** Channel-level health checks test one model per channel, so the
 other dead models on the same channel stay listed. Free models fail silently:
 quota exhausted, upstream gone, the model name wrong.
 
-ModelLens measures what the list only claims:
+ModelLens measures what the list only claims. Eight capabilities, one shared
+history — use the ones you need, or the whole loop:
 
-| | |
-|---|---|
-| 🧪 **Audit** | `modellens --once audit --passes 2` — one real completion per model, Wilson lower bound, failure classes. Shareable markdown + JSON. |
-| 📡 **Monitor** | `modellens-monitor` — stays running, probes only what is due, watches for new/removed models, and reads the gateway's own request log as **zero-token evidence** (72% of a real catalogue). Writes `status.json` + `status.md`. |
-| 🧭 **Use it** | OpenAI-compatible proxy (`model: "auto"`), Open WebUI Pipe, LiteLLM `model_list`, New API audit + cleanup, public JSON API and a shields badge. |
+| Capability | What it gives you | The problem it solves |
+|---|---|---|
+| 🔎 **Discover** | Reads `/v1/models` on every configured endpoint, with pricing when the gateway publishes it. No completion, no token. | “The gateway says it serves 359 models — what is actually there, and what does it cost?” |
+| 🧪 **Probe** | Sends each model one real completion — the same request a user would make — and records success, latency p50/p90, streaming TTFT, tool-call support, and **why** failures happen (400/402/403/404/410 vs 429, timeout, 5xx). | “It is listed — but does it answer? How fast? Is that 400 a dead model, or one that cannot chat?” |
+| 📊 **Rank** | Scores every model: success on its 95% **Wilson lower bound** (50%), speed (30%), stability (20%). Fewer than 5 probes is flagged `low_evidence`. | “A model that answered once must not outrank one proven forty times — and yesterday's winner must not stay on top by default.” |
+| 🎯 **Recommend** | `fast` / `cheap` / `capable` profiles choose from measured evidence, with the reason and sample size attached. | “Which model should this request use right now?” |
+| 📋 **Audit** | One command → a shareable Markdown + JSON report of the whole gateway: advertised vs alive, latency, failure breakdown, per-model verdict. `--passes` strengthens the evidence; `--json` gives `modellens/audit@1`. | “Show me the truth about my whole catalogue — and let me hand that truth to someone else.” |
+| 📡 **Monitor** | Stays running. Probes only what is due (adaptive intervals + structural-failure backoff), detects **new and removed models**, records up/down transitions, and can use the gateway's own request log as **zero-token evidence**. Writes `status.json` + `status.md`. | “Tell me when a model breaks or appears — without re-probing 150 dead models every hour.” |
+| 🧭 **Route** | OpenAI-compatible proxy: `model: "auto"` (or `auto:fast` / `auto:capable` / `auto:cheap` / `auto:balanced`) routes to the best measured model, with failover, circuit breaker, sticky sessions, cost ceiling, capability gates and Prometheus metrics. A real model id passes through untouched. | “My router picks the first entry in the list — which is the slow or dead one.” |
+| 🔌 **Use it everywhere** | MCP server (six tools for agents), Open WebUI Pipe (hide dead models from the picker), LiteLLM `model_list` generator, New API channel×model audit with `--apply-prune` cleanup, public JSON API and a shields badge. | “My UI shows dead models”; “my agent cannot tell which models work”; “New API calls the channel green because its one test model answered.” |
+
+Everything shares one `history.json` and one scoring model:
+**Discover → Probe → Rank → Recommend → Route**, with **Audit** to see the whole
+state once and **Monitor** to keep it current.
 
 **Measured, not promised** — this repository ships its own numbers, reproducible
 with [benchmarks/reproduce.py](benchmarks/reproduce.py):
