@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.10 - 2026-12-16
+
+### Added
+- `integrations/newapi/`: model-level health audit for a New API gateway. New API's 渠道健康 tests one model per channel (`TestModel` → first model → gpt-4o-mini), so a channel can be green with dozens of dead models. `modellens-newapi` walks every channel × model via New API's own admin API (`GET /api/channel/test/:id?model=`) and reports the whole matrix, models dead on every channel, and dry-run prune candidates. Read-only. 18 tests.
+
 ## 0.2.9 - 2026-12-16
 
 ### Added

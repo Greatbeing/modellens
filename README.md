@@ -427,6 +427,7 @@ ModelLens is most useful where a model list is trusted and shown to a person.
 |---|---|---|
 | **[Open WebUI Pipe](integrations/openwebui/)** | Fronts a gateway in Open WebUI and lists only the models an audit measured as alive — in a live run, 356 advertised models became 215 visible. Fails open: an unreachable audit shows everything rather than emptying the picker. | ready |
 | **[LiteLLM](integrations/litellm/)** | Generates a `model_list` containing only models that answered. LiteLLM health-checks what you configured; this decides what to configure. | ready |
+| **[New API](integrations/newapi/)** | Model-level health audit for a New API gateway via its admin API: every channel × every model it claims, tested with New API's own channel-test endpoint. New API's 渠道健康 tests only one model per channel. Also emits dry-run prune candidates. | ready |
 | **JSON API** | [`api/gateways.json`](https://greatbeing.github.io/modellens/api/gateways.json) and [`api/<gateway>.json`](https://greatbeing.github.io/modellens/api/magpie.json) — anything that routes models can read them | live |
 | **Badge** | A measured health badge for any gateway README (see above) | live |
 | **MCP** | `audit` / `report` over MCP with `format=json` | live |
