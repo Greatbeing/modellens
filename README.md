@@ -375,6 +375,50 @@ measured, and it updates when the audit is republished:
 ![models alive](https://img.shields.io/endpoint?url=https%3A%2F%2Fgreatbeing.github.io%2Fmodellens%2Fapi%2Fbadge%2Fmagpie.json)
 ```
 
+## Monitor: keep model status current
+
+`audit` is one pass and stops; free models change state hourly. `modellens-monitor`
+stays running: it probes the models that are due, adapts the cadence to what it
+finds, and writes a live status file a person or another tool can read.
+
+```bash
+modellens-monitor --config config.json --data history.json --status status.json
+```
+
+- **Adaptive cadence** — a model that answered is re-checked after
+  `--alive-interval` (default 3600s); one that is down waits `--down-interval`
+  (default 21600s). Never-probed models go first, then the oldest.
+- **Sequential** — one probe at a time, the honest setting (concurrency caused
+  self-inflicted 429s in testing). `--batch` caps how many models one pass probes.
+- **Transitions** — `alive → down` and `down → alive` are recorded in
+  `status.json` (last 100) and printed; `--webhook URL` POSTs each one as JSON.
+- **Two files** — `status.json` (schema `modellens/status@1`) and `status.md`.
+
+`--once` probes up to `--batch` due models, writes status and exits (cron /
+systemd-timer friendly). `--no-stream` halves the requests per probe;
+`--contains` limits monitoring to a substring of model ids.
+
+```json
+{
+  "schema": "modellens/status@1",
+  "gateway": "magpie",
+  "updated_at": "2026-12-16T01:00:00Z",
+  "summary": {"advertised": 359, "monitored": 359, "alive": 214, "down": 145,
+              "unknown": 0, "alive_pct": 59.6},
+  "models": [
+    {"id": "agnes/agnes-3.0-flash", "state": "alive", "fail": null,
+     "latency_ms": 797.0, "probed_at": "2026-12-16T00:59:00Z",
+     "last_ok_at": "2026-12-16T00:59:00Z", "next_due_at": "2026-12-16T01:59:00Z"}
+  ],
+  "transitions": [
+    {"at": "2026-12-16T00:55:00Z", "model": "auto/x", "from": "alive", "to": "down",
+     "fail": "quota / rate limit (429)"}
+  ]
+}
+```
+
+Run it as a service: [`deploy/modellens-monitor.service`](deploy/modellens-monitor.service).
+
 ## Integrations
 
 ModelLens is most useful where a model list is trusted and shown to a person.

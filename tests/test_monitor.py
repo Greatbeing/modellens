@@ -1,0 +1,295 @@
+"""The monitor: adaptive due logic, status document, transitions.
+
+The status file is what a person (or another tool) reads to answer "which
+models work right now", so the counting and the state folding are pinned here.
+"""
+import json
+import os
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, REPO)
+
+import modellens as M  # noqa: E402
+import modellens_monitor as MON  # noqa: E402
+
+
+def iso(ts):
+    return MON._now_iso(ts)
+
+
+def probe_row(model, ok, status=200, probed_at=None, endpoint="gw", latency=100.0):
+    return {"endpoint": endpoint, "model": model, "ok": ok, "status": status,
+            "latency_ms": latency, "stream_ok": None, "tools_ok": None,
+            "error": None, "error_type": None,
+            "probed_at": probed_at or iso(1_700_000_000)}
+
+
+class DeriveStatesTest(unittest.TestCase):
+    def test_latest_row_decides_state(self):
+        rows = [probe_row("a", True, probed_at="2026-12-16T00:00:00Z"),
+                probe_row("a", False, 429, probed_at="2026-12-16T01:00:00Z")]
+        st = MON.derive_states(rows, "gw")
+        self.assertEqual(st["a"]["state"], MON.STATE_DOWN)
+        self.assertIn("429", st["a"]["fail"])
+        self.assertEqual(st["a"]["last_ok_at"], "2026-12-16T00:00:00Z")
+
+    def test_out_of_order_rows_do_not_override_newer_state(self):
+        rows = [probe_row("a", False, 429, probed_at="2026-12-16T01:00:00Z"),
+                probe_row("a", True, probed_at="2026-12-16T00:00:00Z")]
+        st = MON.derive_states(rows, "gw")
+        self.assertEqual(st["a"]["state"], MON.STATE_DOWN)
+
+    def test_other_endpoints_and_bad_rows_are_ignored(self):
+        rows = [probe_row("a", True), probe_row("b", True, endpoint="other"),
+                {"endpoint": "gw", "model": "", "ok": True}, {"endpoint": "gw"}]
+        st = MON.derive_states(rows, "gw")
+        self.assertEqual(set(st), {"a"})
+
+    def test_model_with_no_rows_is_absent(self):
+        self.assertEqual(MON.derive_states([], "gw"), {})
+
+
+class DueLogicTest(unittest.TestCase):
+    NOW = 2_000_000.0
+
+    def test_unknown_is_always_due(self):
+        self.assertTrue(MON.is_due(MON.STATE_UNKNOWN, None, self.NOW, 3600, 21600))
+
+    def test_alive_uses_alive_interval(self):
+        self.assertFalse(MON.is_due(MON.STATE_ALIVE, self.NOW - 100, self.NOW, 3600, 21600))
+        self.assertTrue(MON.is_due(MON.STATE_ALIVE, self.NOW - 3600, self.NOW, 3600, 21600))
+
+    def test_down_waits_longer(self):
+        self.assertFalse(MON.is_due(MON.STATE_DOWN, self.NOW - 3600, self.NOW, 3600, 21600))
+        self.assertTrue(MON.is_due(MON.STATE_DOWN, self.NOW - 21600, self.NOW, 3600, 21600))
+
+    def test_unknown_first_then_oldest(self):
+        states = {
+            "old": {"state": MON.STATE_ALIVE, "probed_ts": self.NOW - 7200},
+            "fresh": {"state": MON.STATE_ALIVE, "probed_ts": self.NOW - 100},
+            "dead": {"state": MON.STATE_DOWN, "probed_ts": self.NOW - 30000},
+        }
+        due = MON.pick_due(["fresh", "old", "never", "dead"], states, self.NOW, 3600, 21600)
+        self.assertEqual([m for m, _ in due], ["never", "dead", "old"])
+        self.assertEqual(due[0][1], MON.STATE_UNKNOWN)
+
+    def test_nothing_due_when_all_fresh(self):
+        states = {"a": {"state": MON.STATE_ALIVE, "probed_ts": self.NOW - 10}}
+        self.assertEqual(MON.pick_due(["a"], states, self.NOW, 3600, 21600), [])
+
+
+class StatusDocumentTest(unittest.TestCase):
+    NOW = 1_700_000_000.0
+
+    def _status(self):
+        rows = [
+            probe_row("a/alive", True, probed_at=iso(self.NOW - 100), latency=123.0),
+            probe_row("b/down", False, 429, probed_at=iso(self.NOW - 100)),
+        ]
+        states = MON.derive_states(rows, "gw")
+        return MON.build_status("gw", ["a/alive", "b/down", "c/never"], states,
+                                self.NOW, 3600, 21600, [])
+
+    def test_schema_and_summary(self):
+        s = self._status()
+        self.assertEqual(s["schema"], MON.STATUS_SCHEMA)
+        self.assertEqual(s["gateway"], "gw")
+        self.assertEqual(s["summary"]["advertised"], 3)
+        self.assertEqual(s["summary"]["alive"], 1)
+        self.assertEqual(s["summary"]["down"], 1)
+        self.assertEqual(s["summary"]["unknown"], 1)
+        self.assertEqual(s["summary"]["monitored"], 3)
+        self.assertAlmostEqual(s["summary"]["alive_pct"], 33.3, places=1)
+
+    def test_advertised_is_the_catalog_even_when_a_filter_narrows_the_set(self):
+        # --contains must not turn a 359-model gateway into "advertised: 4".
+        s = MON.build_status("gw", ["a/one"], {}, self.NOW, 3600, 21600,
+                             [], advertised=359)
+        self.assertEqual(s["summary"]["advertised"], 359)
+        self.assertEqual(s["summary"]["monitored"], 1)
+
+    def test_models_are_ordered_alive_down_unknown(self):
+        s = self._status()
+        self.assertEqual([m["id"] for m in s["models"]], ["a/alive", "b/down", "c/never"])
+        self.assertEqual(s["models"][1]["state"], MON.STATE_DOWN)
+        self.assertIn("429", s["models"][1]["fail"])
+        self.assertEqual(s["models"][0]["latency_ms"], 123.0)
+
+    def test_unknown_model_has_no_probe_time(self):
+        s = self._status()
+        never = [m for m in s["models"] if m["id"] == "c/never"][0]
+        self.assertIsNone(never["probed_at"])
+        self.assertIsNone(never["last_ok_at"])
+        self.assertEqual(never["state"], MON.STATE_UNKNOWN)
+
+    def test_markdown_has_the_counts_and_lists(self):
+        md = MON.render_status_md(self._status())
+        self.assertIn("# ModelLens status — gw", md)
+        self.assertIn("1 alive", md)
+        self.assertIn("a/alive", md)
+        self.assertIn("b/down", md)
+        self.assertIn("quota / rate limit (429)", md)
+        self.assertIn("## Unknown", md)
+
+    def test_transitions_show_in_markdown(self):
+        s = self._status()
+        s["transitions"] = [{"at": "2026-12-16T00:00:00Z", "model": "a/alive",
+                             "from": "alive", "to": "down", "fail": "quota / rate limit (429)"}]
+        md = MON.render_status_md(s)
+        self.assertIn("Recent changes", md)
+        self.assertIn("went down", md)
+
+
+class MonitorRunTest(unittest.TestCase):
+    NOW = 1_700_000_000.0
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.cfg = os.path.join(self.tmp, "config.json")
+        with open(self.cfg, "w", encoding="utf-8") as fh:
+            json.dump({"endpoints": [{"name": "gw", "base_url": "http://gw/v1"}]}, fh)
+        self.data = os.path.join(self.tmp, "history.json")
+        self.status = os.path.join(self.tmp, "status.json")
+
+    def make_monitor(self, **kw):
+        ctx = M.Context(self.cfg, self.data)
+        return MON.Monitor(ctx, ctx.endpoints[0], self.status,
+                           now_fn=lambda: self.NOW, sleep_fn=lambda s: None, **kw)
+
+    def seed(self, rows):
+        st = M.Store(self.data)
+        st.append(rows)
+
+    def test_probe_that_goes_down_is_recorded_as_transition(self):
+        self.seed([probe_row("a", True, probed_at=iso(self.NOW - 7200))])
+        mon = self.make_monitor()
+
+        def fake(ep, model, check_stream=True):
+            return probe_row(model, False, 429, probed_at=iso(self.NOW))
+
+        with mock.patch.object(M, "discover_models", return_value=["a"]), \
+             mock.patch.object(M, "probe_model", side_effect=fake):
+            n = mon.run_once(self.NOW)
+        self.assertEqual(n, 1)
+        self.assertEqual(len(mon.transitions), 1)
+        t = mon.transitions[0]
+        self.assertEqual((t["model"], t["from"], t["to"]), ("a", "alive", "down"))
+        self.assertIn("429", t["fail"])
+
+        with open(self.status, encoding="utf-8") as fh:
+            status = json.load(fh)
+        self.assertEqual(status["summary"]["down"], 1)
+        self.assertEqual(status["transitions"][0]["model"], "a")
+        self.assertTrue(os.path.exists(os.path.splitext(self.status)[0] + ".md"))
+
+    def test_first_sighting_unknown_to_alive_is_not_a_transition(self):
+        mon = self.make_monitor()
+
+        def fake(ep, model, check_stream=True):
+            return probe_row(model, True, probed_at=iso(self.NOW))
+
+        with mock.patch.object(M, "discover_models", return_value=["a"]), \
+             mock.patch.object(M, "probe_model", side_effect=fake):
+            mon.run_once(self.NOW)
+        self.assertEqual(mon.transitions, [])
+        with open(self.status, encoding="utf-8") as fh:
+            self.assertEqual(json.load(fh)["summary"]["alive"], 1)
+
+    def test_recovery_is_recorded_down_to_alive(self):
+        self.seed([probe_row("a", False, 429, probed_at=iso(self.NOW - 100000))])
+        mon = self.make_monitor()
+
+        def fake(ep, model, check_stream=True):
+            return probe_row(model, True, probed_at=iso(self.NOW))
+
+        with mock.patch.object(M, "discover_models", return_value=["a"]), \
+             mock.patch.object(M, "probe_model", side_effect=fake):
+            mon.run_once(self.NOW)
+        self.assertEqual(mon.transitions[0]["from"], "down")
+        self.assertEqual(mon.transitions[0]["to"], "alive")
+
+    def test_fresh_model_is_not_probed_again(self):
+        self.seed([probe_row("a", True, probed_at=iso(self.NOW - 10))])
+        mon = self.make_monitor()
+        with mock.patch.object(M, "discover_models", return_value=["a"]), \
+             mock.patch.object(M, "probe_model") as p:
+            n = mon.run_once(self.NOW)
+        self.assertEqual(n, 0)
+        p.assert_not_called()
+
+    def test_batch_limits_probes_per_pass(self):
+        mon = self.make_monitor(batch=2)
+
+        def fake(ep, model, check_stream=True):
+            return probe_row(model, True, probed_at=iso(self.NOW))
+
+        with mock.patch.object(M, "discover_models", return_value=["a", "b", "c", "d"]), \
+             mock.patch.object(M, "probe_model", side_effect=fake) as p:
+            n = mon.run_once(self.NOW)
+        self.assertEqual(n, 2)
+        self.assertEqual(p.call_count, 2)
+
+    def test_webhook_fires_on_transition(self):
+        self.seed([probe_row("a", True, probed_at=iso(self.NOW - 7200))])
+        mon = self.make_monitor(webhook="http://hook.test/x")
+
+        def fake(ep, model, check_stream=True):
+            return probe_row(model, False, 429, probed_at=iso(self.NOW))
+
+        with mock.patch.object(M, "discover_models", return_value=["a"]), \
+             mock.patch.object(M, "probe_model", side_effect=fake), \
+             mock.patch.object(MON.urllib.request, "urlopen") as up:
+            mon.run_once(self.NOW)
+        up.assert_called_once()
+        req = up.call_args[0][0]
+        self.assertEqual(req.full_url, "http://hook.test/x")
+        body = json.loads(req.data.decode("utf-8"))
+        self.assertEqual(body["model"], "a")
+        self.assertEqual(body["to"], "down")
+
+    def test_previous_transitions_survive_restart(self):
+        self.seed([probe_row("a", True, probed_at=iso(self.NOW - 7200))])
+        mon = self.make_monitor()
+
+        def fake(ep, model, check_stream=True):
+            return probe_row(model, False, 429, probed_at=iso(self.NOW))
+
+        with mock.patch.object(M, "discover_models", return_value=["a"]), \
+             mock.patch.object(M, "probe_model", side_effect=fake):
+            mon.run_once(self.NOW)
+        again = self.make_monitor()
+        self.assertEqual(len(again.transitions), 1)
+
+    def test_cli_once_writes_status(self):
+        with mock.patch.object(M, "discover_models", return_value=["a"]), \
+             mock.patch.object(M, "probe_model",
+                               side_effect=lambda ep, m, check_stream=True:
+                               probe_row(m, True, probed_at=iso(self.NOW))):
+            rc = MON.main(["--config", self.cfg, "--data", self.data,
+                           "--status", self.status, "--once", "--batch", "1"])
+        self.assertEqual(rc, 0)
+        with open(self.status, encoding="utf-8") as fh:
+            self.assertEqual(json.load(fh)["summary"]["alive"], 1)
+
+    def test_contains_filter_reports_catalog_and_monitored_separately(self):
+        mon = self.make_monitor(contains="a/")
+
+        def fake(ep, model, check_stream=True):
+            return probe_row(model, True, probed_at=iso(self.NOW))
+
+        with mock.patch.object(M, "discover_models", return_value=["a/1", "b/2"]), \
+             mock.patch.object(M, "probe_model", side_effect=fake):
+            mon.run_once(self.NOW)
+        with open(self.status, encoding="utf-8") as fh:
+            summary = json.load(fh)["summary"]
+        self.assertEqual(summary["advertised"], 2)
+        self.assertEqual(summary["monitored"], 1)
+        self.assertEqual(summary["alive"], 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

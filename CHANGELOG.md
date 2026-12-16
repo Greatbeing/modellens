@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.9 - 2026-12-16
+
+### Added
+- `modellens-monitor`: a long-running active probe that keeps model status current. It probes the models that are due, adapts the cadence to what it finds (`--alive-interval` for a model that answered, `--down-interval` for one that is down; never-probed first, then the oldest), records `alive → down` / `down → alive` transitions (last 100 in the status file; `--webhook URL` POSTs each one as JSON), and writes `status.json` (schema `modellens/status@1`) plus a human-readable `status.md`. `--once` probes up to `--batch` due models and exits; `--no-stream` halves the requests per probe; `--contains` restricts to matching model ids. Runs on the same history file as the CLI and the proxy (multi-writer safe).
+- `deploy/modellens-monitor.service`: systemd unit for running the monitor on the gateway host.
+
 ## 0.2.8 - 2026-12-16
 
 ### Added

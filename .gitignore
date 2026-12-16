@@ -24,4 +24,5 @@ tools/
 .msg
 .commitmsg
 .mutate.py
-
+status.json
+status.md

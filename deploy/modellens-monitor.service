@@ -1,0 +1,44 @@
+[Unit]
+Description=ModelLens monitor (active probe for model status)
+Documentation=https://github.com/Greatbeing/modellens#monitor-keep-model-status-current
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=modellens
+Group=modellens
+# Optional: MODELLENS_CONFIG / MODELLENS_DATA overrides live here.
+EnvironmentFile=-/etc/modellens/monitor.env
+ExecStart=/usr/local/bin/modellens-monitor \
+    --config /etc/modellens/config.json \
+    --data /var/lib/modellens/history.json \
+    --status /var/lib/modellens/status.json
+Restart=on-failure
+RestartSec=5
+
+# Creates /var/lib/modellens owned by User= and keeps it writable under
+# ProtectSystem=strict; the history and status files are the only state.
+StateDirectory=modellens
+
+# Hardening. The monitor only needs TCP to the gateway.
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target
