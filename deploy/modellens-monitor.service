@@ -10,10 +10,23 @@ User=modellens
 Group=modellens
 # Optional: MODELLENS_CONFIG / MODELLENS_DATA overrides live here.
 EnvironmentFile=-/etc/modellens/monitor.env
+# Every probe is a real completion, so this cadence is spent quota. Measured on
+# two live gateways: one hour for alive models plus the streaming half of each
+# probe cost about 10,900 requests a day for ~330 models. Four hours and
+# --no-stream bring that to about 1,600 with no loss of routing information —
+# a model that dies is noticed within four hours and the router's fallbacks and
+# circuit breaker cover the gap meanwhile.
+#
+# The two halves of the tradeoff, if you want them back:
+#   --alive-interval 3600   notice a failure within an hour instead of four
+#   (drop --no-stream)      also measure time-to-first-token
+# `modellens --once audit --passes 5` still measures streaming on demand.
 ExecStart=/usr/local/bin/modellens-monitor \
     --config /etc/modellens/config.json \
     --data /var/lib/modellens/history.json \
-    --status /var/lib/modellens/status.json
+    --status /var/lib/modellens/status.json \
+    --alive-interval 14400 \
+    --no-stream
 Restart=on-failure
 RestartSec=5
 

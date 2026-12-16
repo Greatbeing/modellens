@@ -70,3 +70,37 @@ run from cron:
 
 Concurrent writers are safe: the history store locks and merges on write, so a
 cron probe and the running proxy can share one file.
+
+## Monitor: keep a status file current
+
+The proxy probes to route. The monitor probes to *report*: it writes
+`status.json` (`modellens/status@1`) and `status.md` that a dashboard, another
+tool or a person can read. Install the unit and it runs alongside the proxy:
+
+```bash
+sudo install -D -m 644 deploy/modellens-monitor.service \
+  /etc/systemd/system/modellens-monitor.service
+sudo systemctl daemon-reload && sudo systemctl enable --now modellens-monitor
+```
+
+It shares `history.json` with the proxy (safe: the store locks and merges), or
+point `--data` at its own file to keep the two cadences independent.
+
+### The cadence is quota
+
+Every probe is a real completion, so intervals are the budget. The shipped unit
+uses **four hours for alive models** and `--no-stream`, which on two measured
+gateways (330 models, ~40% alive) costs about **1,600 requests a day** instead of
+10,900. A model that dies is noticed within four hours; the router's fallbacks
+and circuit breaker cover the gap meanwhile. Restore one-hour freshness with
+`--alive-interval 3600`, and TTFT measurement by dropping `--no-stream`.
+
+Failures are not all the same. A model whose last probe returned `400`, `402`,
+`403`, `404` or `410` is removed, unpaid, unauthorised or refuses chat
+completions; those wait `--structural-interval` (default 24h) because waiting
+changes nothing. `429`, timeouts and 5xx keep the shorter interval. On the
+gateways measured this was 72% and 85% of all down models, i.e. most of the
+wasted quota.
+
+`status.md` says how many models are in that group and why, so a long list of
+rarely-checked models does not read as neglect.
