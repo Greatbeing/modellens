@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+- The OpenDesign Go acknowledgement in the site footer and README now links to its referral URL (`rel="sponsored noopener"` on the site).
+
 ## 0.2.15 - 2026-12-16
 
 ### Added

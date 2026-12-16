@@ -372,7 +372,7 @@ are not implemented.
 
 ## Acknowledgements
 
-Thanks to **OpenDesign Go** for trial credits that supported early model
+Thanks to [**OpenDesign Go**](https://go.open-design.ai/?utm_source=affiliate&utm_medium=creator&utm_campaign=affiliate_evergreen&utm_content=aff_038&ref=d3f2ddeaef9e4c35979f48f0b744a653) for trial credits that supported early model
 probing experiments.
 
 ---
