@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.17 - 2026-12-16
 
 ### Added
 - **Magpie integration**: `integrations/magpie/README.md` documents the continuous monitor with Magpie's `usage.jsonl`, the 14,400s / `--no-stream` Magpie cadence, and the community plugin. README (EN + ZH) gets a Magpie callout, an integrations row and a `Magpie community · tools-modellens` badge; `docs/integrations.md` and `docs/README.md` index it.
