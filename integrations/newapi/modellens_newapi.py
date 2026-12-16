@@ -9,9 +9,12 @@ claims and calls New API's own channel-test endpoint for each cell:
 
     GET {base}/api/channel/test/{channel_id}?model={model}
 
-Read-only: it only calls GET endpoints (list channels, test one model).
-Requires a New API admin access token (the same credential the admin console
-uses). See README.md in this directory.
+By default it is read-only: GET endpoints only (list channels, test one model).
+With ``--apply-prune`` the models that failed on a channel are also removed from
+that channel's model list via ``PUT /api/channel/`` (a backup of the old lists is
+written first; ``--restore`` puts them back). Requires a New API admin access
+token (the same credential the admin console uses). See README.md in this
+directory.
 
     modellens-newapi --base-url http://localhost:3000 --token $NEWAPI_ADMIN_TOKEN
 """
@@ -34,6 +37,9 @@ except ImportError:  # running from a checkout without pip install
 
 AUDIT_SCHEMA = "modellens/newapi-audit@1"
 PRUNE_SCHEMA = "modellens/newapi-prune@1"
+APPLY_SCHEMA = "modellens/newapi-apply@1"
+BACKUP_SCHEMA = "modellens/newapi-prune-backup@1"
+RESTORE_SCHEMA = "modellens/newapi-restore@1"
 
 
 class NewAPIError(Exception):
@@ -122,6 +128,54 @@ class NewAPIClient:
             "message": (str(body.get("message") or ""))[:500],
             "error_code": body.get("error_code"),
         }
+
+    def _put(self, path: str, payload: dict) -> dict:
+        url = self.base_url + path
+        data = json.dumps(payload).encode("utf-8")
+        headers = {"Content-Type": "application/json", "Accept": "application/json"}
+        if self.token:
+            headers["Authorization"] = "Bearer " + self.token
+        req = urllib.request.Request(url, data=data, headers=headers, method="PUT")
+        try:
+            with urllib.request.urlopen(req, timeout=self.timeout) as resp:
+                raw = resp.read()
+        except urllib.error.HTTPError as exc:
+            detail = ""
+            try:
+                detail = exc.read()[:200].decode("utf-8", "replace")
+            except Exception:
+                pass
+            raise NewAPIError(f"HTTP {exc.code} from {path}: {detail}") from None
+        except Exception as exc:  # noqa: BLE001
+            raise NewAPIError(f"request to {path} failed: {exc}") from None
+        try:
+            body = json.loads(raw.decode("utf-8"))
+        except ValueError:
+            raise NewAPIError(f"non-JSON response from {path}: {raw[:200]!r}") from None
+        if not isinstance(body, dict):
+            raise NewAPIError(f"unexpected response from {path}: {type(body).__name__}")
+        return body
+
+    def get_channel(self, channel_id: int) -> dict | None:
+        """One channel as New API returns it (GET /api/channel/{id})."""
+        body = self._get(f"/api/channel/{int(channel_id)}")
+        if body.get("success") is False:
+            return None
+        data = body.get("data")
+        return data if isinstance(data, dict) else None
+
+    def update_channel_models(self, channel_id: int, models: list[str]) -> dict:
+        """Replace one channel's model list through New API's admin API.
+
+        The body is ONLY ``{"id": ..., "models": "a,b,c"}``. New API's update
+        handler treats unknown/extra fields as sensitive and uses GORM's
+        non-zero-field update, so a minimal body cannot touch the channel's key,
+        base URL, settings or anything else — only the model list changes.
+        """
+        body = self._put("/api/channel/", {"id": int(channel_id), "models": ",".join(models)})
+        if body.get("success") is False:
+            raise NewAPIError("update channel: " + str(body.get("message") or "failed"))
+        return body
 
 
 def channel_models(channel: dict) -> list[str]:
@@ -268,6 +322,100 @@ def prune_candidates(audit: dict) -> dict:
     ]}
 
 
+def apply_prune(client: NewAPIClient, prune: dict, *, dry_run: bool = True,
+                backup_path: str = "", allow_empty: bool = False,
+                stamp: str | None = None) -> dict:
+    """Remove the prune candidates from each channel's model list.
+
+    ``dry_run`` (default) reports what would change without writing anything.
+    When applying, the current channel list is re-read first and only ids still
+    present are removed — a model added after the audit is untouched. A backup
+    of the old lists is written BEFORE the first update, so ``--restore`` can
+    undo it.
+    """
+    stamp = stamp or time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    fresh: dict[int, dict] = {}
+    for ch in client.list_channels():
+        if isinstance(ch, dict) and isinstance(ch.get("id"), int):
+            fresh[ch["id"]] = ch
+
+    plans: list[dict] = []
+    for entry in prune.get("channels", []):
+        cid = entry.get("channel_id")
+        ch = fresh.get(cid)
+        if ch is None:
+            plans.append({"channel_id": cid, "name": entry.get("name") or "",
+                          "status": "skip", "reason": "channel not found"})
+            continue
+        current = channel_models(ch)
+        dead = [m for m in entry.get("remove_models", []) if m in current]
+        if not dead:
+            plans.append({"channel_id": cid, "name": ch.get("name") or "",
+                          "status": "skip", "reason": "models already changed since the audit"})
+            continue
+        after = [m for m in current if m not in dead]
+        if not after and not allow_empty:
+            plans.append({"channel_id": cid, "name": ch.get("name") or "",
+                          "status": "skip",
+                          "reason": "would empty the channel's model list "
+                                    "(use --allow-empty-channel to allow)"})
+            continue
+        plans.append({"channel_id": cid, "name": ch.get("name") or "",
+                      "status": "planned", "before": current, "after": after,
+                      "remove": dead})
+
+    report = {"schema": APPLY_SCHEMA, "generated_at": stamp,
+              "dry_run": bool(dry_run), "channels": plans}
+    if dry_run:
+        return report
+
+    backup = {"schema": BACKUP_SCHEMA, "generated_at": stamp,
+              "channels": [{"channel_id": p["channel_id"], "name": p["name"],
+                            "before": p["before"]}
+                           for p in plans if p["status"] == "planned"]}
+    if backup_path and backup["channels"]:
+        _write(backup_path, json.dumps(backup, ensure_ascii=False, indent=2) + "\n")
+    for p in plans:
+        if p["status"] != "planned":
+            continue
+        try:
+            client.update_channel_models(p["channel_id"], p["after"])
+            got = client.get_channel(p["channel_id"])
+            if got is not None and channel_models(got) != p["after"]:
+                p["status"] = "failed"
+                p["reason"] = "verification failed: channel models differ after update"
+            else:
+                p["status"] = "applied"
+        except NewAPIError as exc:
+            p["status"] = "failed"
+            p["reason"] = str(exc)
+    report["applied"] = sum(1 for p in plans if p["status"] == "applied")
+    report["failed"] = sum(1 for p in plans if p["status"] == "failed")
+    report["backup"] = backup_path or None
+    return report
+
+
+def restore_prune(client: NewAPIClient, backup: dict) -> dict:
+    """Put the model lists from an apply-prune backup back."""
+    out = []
+    for entry in backup.get("channels", []):
+        cid = entry.get("channel_id")
+        before = entry.get("before") or []
+        try:
+            client.update_channel_models(cid, list(before))
+            got = client.get_channel(cid)
+            ok = got is None or channel_models(got) == list(before)
+            out.append({"channel_id": cid, "name": entry.get("name") or "",
+                        "status": "restored" if ok else "failed",
+                        "reason": None if ok else "verification failed: channel models differ"})
+        except NewAPIError as exc:
+            out.append({"channel_id": cid, "name": entry.get("name") or "",
+                        "status": "failed", "reason": str(exc)})
+    return {"schema": RESTORE_SCHEMA, "channels": out,
+            "restored": sum(1 for p in out if p["status"] == "restored"),
+            "failed": sum(1 for p in out if p["status"] == "failed")}
+
+
 def render_report(audit: dict) -> str:
     s = audit["summary"]
     lines = [f"# New API model-level health — {audit['base_url']}", "",
@@ -334,6 +482,19 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--include-disabled", action="store_true",
                     help="also test channels that are disabled (default: skip them)")
     ap.add_argument("--timeout", type=float, default=60.0, help="per-request timeout seconds")
+    ap.add_argument("--apply-prune", action="store_true",
+                    help="after the audit, REMOVE the dead models from each channel's model "
+                         "list via New API's admin API (a backup is written first; without "
+                         "this flag nothing is written)")
+    ap.add_argument("--backup-out", default="",
+                    help="rollback backup path for --apply-prune "
+                         "(default: alongside --json as <name>.backup.json)")
+    ap.add_argument("--allow-empty-channel", action="store_true",
+                    help="let --apply-prune empty a channel whose every model is dead "
+                         "(default: skip that channel)")
+    ap.add_argument("--restore", default="",
+                    help="restore channel model lists from a backup written by --apply-prune, "
+                         "then exit (does not probe)")
     args = ap.parse_args(argv)
 
     base = args.base_url.rstrip("/")
@@ -342,6 +503,28 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     client = NewAPIClient(base, token=args.token, timeout=args.timeout)
+
+    if args.restore:
+        try:
+            with open(args.restore, encoding="utf-8") as fh:
+                backup = json.load(fh)
+        except (OSError, ValueError) as exc:
+            sys.stderr.write(f"modellens-newapi: cannot read backup: {exc}\n")
+            return 2
+        if not isinstance(backup, dict) or backup.get("schema") != BACKUP_SCHEMA:
+            sys.stderr.write("modellens-newapi: not a prune backup file\n")
+            return 2
+        try:
+            result = restore_prune(client, backup)
+        except NewAPIError as exc:
+            sys.stderr.write(f"modellens-newapi: restore failed: {exc}\n")
+            return 1
+        sys.stdout.write(json.dumps(result, ensure_ascii=False, indent=2) + "\n")
+        sys.stderr.write(
+            f"modellens-newapi: restored {result['restored']} channels, "
+            f"{result['failed']} failed\n")
+        return 0 if result["failed"] == 0 else 1
+
     try:
         channels = client.list_channels()
     except NewAPIError as exc:
@@ -368,6 +551,20 @@ def main(argv: list[str] | None = None) -> int:
     _write(args.out, render_report(audit))
     if args.prune_out:
         _write(args.prune_out, json.dumps(prune_candidates(audit), ensure_ascii=False, indent=2) + "\n")
+    if args.apply_prune:
+        # Re-read channels inside apply_prune, so only ids still present are removed.
+        backup_path = args.backup_out or (os.path.splitext(args.json_path)[0] + ".backup.json")
+        result = apply_prune(client, prune_candidates(audit), dry_run=False,
+                             backup_path=backup_path,
+                             allow_empty=args.allow_empty_channel)
+        apply_path = os.path.splitext(args.json_path)[0] + ".apply.json"
+        _write(apply_path, json.dumps(result, ensure_ascii=False, indent=2) + "\n")
+        sys.stderr.write(
+            f"modellens-newapi: applied prune: {result.get('applied', 0)} channels updated, "
+            f"{result.get('failed', 0)} failed; backup -> {backup_path}; "
+            f"report -> {apply_path}\n")
+        if result.get("failed"):
+            return 1
     s = audit["summary"]
     sys.stderr.write(
         f"modellens-newapi: {s['channels']} channels, {s['pairs']} pairs, "

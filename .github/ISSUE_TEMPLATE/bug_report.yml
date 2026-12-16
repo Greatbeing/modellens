@@ -1,0 +1,53 @@
+name: Bug report
+description: Something crashed, returned the wrong result, or behaved unexpectedly.
+title: "[bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Please don't paste real API keys or private gateway URLs.
+  - type: input
+    id: version
+    attributes:
+      label: ModelLens version
+      placeholder: "0.2.14 — `modellens --version`"
+    validations:
+      required: true
+  - type: dropdown
+    id: surface
+    attributes:
+      label: Which part?
+      options:
+        - CLI / MCP server (`modellens`)
+        - Monitor (`modellens-monitor`)
+        - Proxy (`modellens-proxy`)
+        - Open WebUI Pipe
+        - LiteLLM model_list
+        - New API audit / apply-prune
+        - Docs
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you ran, what you expected, what you got.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Minimal reproduction
+      description: Command + config (redact keys). A failing test is the best reproduction.
+      render: shell
+  - type: input
+    id: gw
+    attributes:
+      label: Gateway / Python version
+      placeholder: "Magpie / New API / other, Python 3.13"
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant output
+      render: text

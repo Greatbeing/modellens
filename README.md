@@ -4,10 +4,11 @@
 
 # 🔭 ModelLens
 
-### See which of your models actually works.
+### Know which models on your gateway actually answer.
 
-Discover, probe, rank and **route** across any OpenAI-compatible gateway —
-on measured evidence, not on a model list.
+**Active liveness probing for OpenAI-compatible gateways.** Real completions,
+your own traffic as free evidence, and a live status any router, UI or agent
+can consume.
 
 [![PyPI version](https://img.shields.io/pypi/v/modellens-mcp.svg?color=2563eb)](https://pypi.org/project/modellens-mcp/)
 [![PyPI downloads](https://img.shields.io/pypi/dm/modellens-mcp.svg?color=7c3aed)](https://pypistats.org/packages/modellens-mcp)
@@ -17,47 +18,62 @@ on measured evidence, not on a model list.
 [![License: MIT](https://img.shields.io/badge/license-MIT-64748b)](LICENSE)
 <br>
 [![MCP Registry](https://img.shields.io/badge/MCP%20Registry-io.github.Greatbeing%2Fmodellens-blue)](https://registry.modelcontextprotocol.io/servers/io.github.Greatbeing/modellens)
-[![Greatbeing/modellens MCP server](https://glama.ai/mcp/servers/Greatbeing/modellens/badges/score.svg)](https://glama.ai/mcp/servers/Greatbeing/modellens)
 [![Live status](https://img.shields.io/badge/status-live_probe_report-blue)](https://greatbeing.github.io/modellens/)
 [![Magpie gateway: models alive](https://img.shields.io/endpoint?url=https%3A%2F%2Fgreatbeing.github.io%2Fmodellens%2Fapi%2Fbadge%2Fmagpie.json)](https://greatbeing.github.io/modellens/api/gateways.json)
 
-**[Live status](https://greatbeing.github.io/modellens/)** ·
-**[30-second start](#30-second-start)** ·
-**[MCP server](#run-as-an-mcp-server)** ·
-**[Routing proxy](#proxy-route-on-evidence)** ·
-**[How it scores](#how-it-scores)** ·
-**[Integrations](#integrations)**
-
 </div>
+
+**A gateway advertised 359 models. 145 of them (40%) never answered a single
+real request.** Channel-level health checks test one model per channel, so the
+other dead models on the same channel stay listed. Free models fail silently:
+quota exhausted, upstream gone, the model name wrong.
+
+ModelLens measures what the list only claims:
 
 | | |
 |---|---|
-| 🔍 **Discover** | Everything each endpoint advertises, with pricing when it is published |
-| 🧪 **Probe** | Real completions: latency, success, cancellation, streaming TTFT, tool calls |
-| 📊 **Rank** | Success on its 95% lower bound, so thin evidence never tops the table |
-| 🧭 **Route** | OpenAI-compatible proxy: `model: "auto"` goes to the best measured model, with failover, circuit breaker and cost ceiling |
-| 🪶 **Zero deps** | Python 3.9+ standard library only. MCP over stdio, CLI, Docker, systemd. (The optional plugins in [`integrations/`](integrations/) run *inside* other apps and use those apps' libraries.) |
+| 🧪 **Audit** | `modellens --once audit --passes 2` — one real completion per model, Wilson lower bound, failure classes. Shareable markdown + JSON. |
+| 📡 **Monitor** | `modellens-monitor` — stays running, probes only what is due, watches for new/removed models, and reads the gateway's own request log as **zero-token evidence** (72% of a real catalogue). Writes `status.json` + `status.md`. |
+| 🧭 **Use it** | OpenAI-compatible proxy (`model: "auto"`), Open WebUI Pipe, LiteLLM `model_list`, New API audit + cleanup, public JSON API and a shields badge. |
 
-## 30-second start
+**Measured, not promised** — this repository ships its own numbers, reproducible
+with [benchmarks/reproduce.py](benchmarks/reproduce.py):
+
+- **359 models → 214 answered at least once; 145 never did.**
+- **72%** of those 359 were covered by *real traffic* within 24 hours — their
+  liveness costs zero tokens.
+- On two live cloud gateways the monitor went from **~12,000 → ~850 probe
+  requests/day** using adaptive intervals, structural-failure backoff and
+  passive usage evidence.
+
+## 60-second start
 
 ```bash
 pip install modellens-mcp
+
 cat > config.json <<'EOF'
 {"endpoints": [{"name": "gw", "base_url": "https://your-gateway/v1", "api_key": "sk-..."}]}
 EOF
-modellens --config config.json --data history.json --once probe --limit 10
-modellens --config config.json --data history.json --once ranking
+
+# One real completion per model (use --limit/--passes to control spend)
+modellens --config config.json --data history.json --once audit --endpoint gw --limit 50 --passes 2
+
+# Keep status current: probe alive models every 4h, take free liveness from Magpie's log
+modellens-monitor --config config.json --data history.json --status status.json \
+  --alive-interval 14400 --usage-log ~/.config/magpie/usage.jsonl
 ```
 
-That is the whole loop: discover, probe, rank. Rows with fewer than 5 probes
-are flagged `low_evidence`, and success is scored on its 95% lower bound, so a
-model that answered once does not top the table. Want routing instead of a
-table? Run the proxy (`modellens-proxy --config config.json`): with
-`proxy.probe.enabled` it probes on start-up and keeps the evidence fresh — see
-[Proxy](#proxy-route-on-evidence).
+`status.json` is `modellens/status@1`: per-model state, why it failed, when it
+last worked, and when it is due next. Any router, UI or agent can read it; a
+live sample is published at [greatbeing.github.io/modellens](https://greatbeing.github.io/modellens/).
 
+**Docs:** [Quickstart](docs/quickstart.md) · [Monitor](docs/monitor.md) ·
+[Scoring](docs/scoring.md) · [Integrations](docs/integrations.md) ·
+[Benchmarks](benchmarks/README.md) · [Live status](https://greatbeing.github.io/modellens/)
 
----
+ModelLens is free and open source (MIT), has no paid tier and no hosted service.
+Zero dependencies: Python 3.9+ standard library only; the optional plugins in
+[`integrations/`](integrations/) run inside other apps and use their libraries.
 
 ## Why
 
@@ -380,6 +396,7 @@ measured, and it updates when the audit is republished:
 `audit` is one pass and stops; free models change state hourly. `modellens-monitor`
 stays running: it probes the models that are due, adapts the cadence to what it
 finds, and writes a live status file a person or another tool can read.
+Full flag reference, cost model and caveats: [docs/monitor.md](docs/monitor.md).
 
 ```bash
 modellens-monitor --config config.json --data history.json --status status.json
@@ -456,7 +473,7 @@ ModelLens is most useful where a model list is trusted and shown to a person.
 |---|---|---|
 | **[Open WebUI Pipe](integrations/openwebui/)** | Fronts a gateway in Open WebUI and lists only the models an audit measured as alive — in a live run, 356 advertised models became 215 visible. Fails open: an unreachable audit shows everything rather than emptying the picker. | ready |
 | **[LiteLLM](integrations/litellm/)** | Generates a `model_list` containing only models that answered. LiteLLM health-checks what you configured; this decides what to configure. | ready |
-| **[New API](integrations/newapi/)** | Model-level health audit for a New API gateway via its admin API: every channel × every model it claims, tested with New API's own channel-test endpoint. New API's 渠道健康 tests only one model per channel. Also emits dry-run prune candidates. | ready |
+| **[New API](integrations/newapi/)** | Model-level health audit for a New API gateway via its admin API: every channel × every model it claims, tested with New API's own channel-test endpoint. New API's 渠道健康 tests only one model per channel. `--apply-prune` removes models that failed on a channel from its model list (backup first, `--restore` to undo); without it, read-only plus dry-run candidates. | ready |
 | **JSON API** | [`api/gateways.json`](https://greatbeing.github.io/modellens/api/gateways.json) and [`api/<gateway>.json`](https://greatbeing.github.io/modellens/api/magpie.json) — anything that routes models can read them | live |
 | **Badge** | A measured health badge for any gateway README (see above) | live |
 | **MCP** | `audit` / `report` over MCP with `format=json` | live |
@@ -688,12 +705,18 @@ python3 modellens.py --once recommend --profile fast
 
 ## Status and roadmap
 
-Working today: discovery, probing, streaming/tool-call checks, scoring, ranking,
-recommendation, markdown report, MCP stdio transport, CLI.
+Working today: discovery, probing (streaming/TTFT, tool calls), scoring on
+evidence, ranking, recommendation, markdown and JSON reports, MCP stdio, CLI,
+the routing proxy, and `modellens-monitor` (adaptive cadence, structural-failure
+backoff, catalog-change detection, passive evidence from Magpie's usage log),
+plus the Open WebUI, LiteLLM and New API integrations. Published audits, a
+public JSON API and a shields badge live on
+[greatbeing.github.io/modellens](https://greatbeing.github.io/modellens/).
 
-Roadmap: OpenAI-compatible `/v1/models` only for now; Anthropic and Gemini
-transports, richer per-token cost accounting across more gateway field shapes,
-alerting webhooks, and broader gateway coverage.
+Roadmap: more public-gateway audits (needs keys), HuggingFace dataset
+publication, richer New API governance, and broader gateway coverage.
+OpenAI-compatible `/v1/models` only for now; Anthropic and Gemini transports
+are not implemented.
 
 ---
 

@@ -1,16 +1,26 @@
 # Changelog
 
-## 0.2.13 - 2026-12-16
+## 0.2.14 - 2026-12-16
+
+### Added
+- `modellens-newapi --apply-prune`: after the channel x model audit, remove the models that failed on a channel from that channel's model list via New API's admin API. The body sent is only `{"id": ..., "models": "..."}` (id and models are non-sensitive fields; credentials, base URL and settings are untouched). Channels are re-read right before the write, only ids still present are removed, a channel that would become empty is skipped unless `--allow-empty-channel`, every write is verified, and a rollback backup is written before the first update. `--restore FILE` puts the lists back. Without `--apply-prune` nothing is written.
+- `benchmarks/`: `reproduce.py` (standard library) recomputes the README claims from an audit JSON, a Magpie usage log and/or `GET /v1/models/{id}` lookups. `benchmarks/README.md` records the measurements and their limits.
+- `docs/`: quickstart, monitor reference (cadence, passive evidence, catalog changes, status schema), scoring, integrations. `CONTRIBUTING.md`, `SECURITY.md`, issue forms and a PR template give the project a contribution path.
+
+### Changed
+- README first screen now states what ModelLens is (model-level liveness for OpenAI-compatible gateways) and leads with the measured numbers: 359 listed / 214 answered / 145 never answered, 72% covered by real traffic, ~12,000 -> ~850 probe requests/day across two live gateways. The stale "Status and roadmap" text (it still listed alerting webhooks as a roadmap item) is corrected.
+- `deploy/modellens-monitor.service` now ships `--alive-interval 14400 --no-stream`, with the reasoning written into the unit file. On two measured gateways (~330 models, ~40% alive) one hour plus streaming cost about 10,900 requests a day; four hours without streaming costs about 1,600, and a dead model is still noticed within four hours while the router's fallbacks and circuit breaker cover the gap. `deploy/README.md` documents the cadence as quota and how to restore one-hour freshness or TTFT measurement.
+
+### Changed
+- `deploy/modellens-monitor.service` now ships `--alive-interval 14400 --no-stream`, with the reasoning written into the unit file. On two measured gateways (~330 models, ~40% alive) one hour plus streaming cost about 10,900 requests a day; four hours without streaming costs about 1,600, and a dead model is still noticed within four hours while the router's fallbacks and circuit breaker cover the gap. `deploy/README.md` documents the cadence as quota and how to restore one-hour freshness or TTFT measurement.
 
 ### Added
 - `modellens-monitor --usage-log PATH`: passive liveness at zero token cost. The gateway's own request log (Magpie writes one line per served request to `~/.config/magpie/usage.jsonl` with model, provider, status, latency, TTFT and error type) is read from a byte offset and treated as evidence: a model that answered real traffic is proven alive without a probe, a failure there records why, and either way the model is then probed only every `--usage-interval` (default 86400s) because its traffic is the probe. Measured on a 359-model catalogue, 260 models were covered by traffic within 24h and active probes fell 72%.
 
 ### Changed
 - Passive evidence does not go into the history file: only the newest sample per model is kept (bounded by the catalogue), so a busy gateway cannot flood `history.json`. Client cancellations are ignored (they say nothing about the model), and an upstream `Arrearage` reported as HTTP 400 is classified as a payment problem, not as a model that rejects requests.
-## Unreleased
 
-### Changed
-- `deploy/modellens-monitor.service` now ships `--alive-interval 14400 --no-stream`, with the reasoning written into the unit file. On two measured gateways (~330 models, ~40% alive) one hour plus streaming cost about 10,900 requests a day; four hours without streaming costs about 1,600, and a dead model is still noticed within four hours while the router's fallbacks and circuit breaker cover the gap. `deploy/README.md` documents the cadence as quota and how to restore one-hour freshness or TTFT measurement.
+## 0.2.13 - 2026-12-16
 
 ## 0.2.12 - 2026-12-16
 

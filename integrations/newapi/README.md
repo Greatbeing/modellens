@@ -18,9 +18,11 @@ single model, but across the whole matrix:
 GET {base}/api/channel/test/{channel_id}?model={model}
 ```
 
-Read-only: only GET requests. It does not change channel status, does not disable
-anything, does not touch configuration. (It does send one real upstream request
-per pair, because that is what a health check is.)
+By default it only GETs: it does not change channel status, does not disable
+anything and does not touch configuration. (It does send one real upstream
+request per pair, because that is what a health check is.) With `--apply-prune`
+it also removes the models that failed from each channel's model list — see
+[Apply prune](#apply-prune-remove-dead-models).
 
 ## Use
 
@@ -59,6 +61,43 @@ counts, per-model counts, and every pair (`n`, `ok_count`, `verdict`,
 ids that produced zero successes (dry-run candidates to remove from that
 channel's model list). Nothing is applied; review before acting.
 
+`--apply-prune` — the same candidates, actually applied (see below).
+
+## Apply prune: remove dead models
+
+After probing, `--apply-prune` calls `PUT /api/channel/` once per channel and
+replaces that channel's `models` list with the list minus the models that had
+zero successes. The body is only `{"id": …, "models": "a,b,c"}`: `models` is a
+non-sensitive field in New API's update handler and every other field is left
+out, so credentials, base URL and settings are untouched.
+
+```bash
+# inspect first
+python integrations/newapi/modellens_newapi.py --apply-prune --json out.json
+# writes out.json, out.apply.json and out.backup.json
+
+# undo with the backup
+python integrations/newapi/modellens_newapi.py --restore out.backup.json
+```
+
+Safety rails:
+
+- **Only still-present ids are removed.** Channels are re-read right before the
+  update; a model that was already removed or added since the audit is left
+  alone. A channel whose candidate list no longer matches is reported as
+  `skip` with the reason.
+- **Backup first.** The original model lists of every channel about to change
+  are written to `--backup-out` (default `<json>.backup.json`) *before* the
+  first update. `--restore FILE` writes them back and verifies.
+- **Never empties a channel by accident.** If every model on a channel is dead,
+  that channel is skipped with a reason; `--allow-empty-channel` applies it.
+- **Verifies after each write.** The channel is read back; a mismatch is
+  reported as `failed` and the command exits non-zero.
+- A partial audit (`--limit`, `--contains`, `--channel-id`) can only prune the
+  models it tested — dead models outside the filter stay listed.
+
+`--apply-prune` exits 0 when every planned change applied, 1 when any failed.
+
 ## Options
 
 | flag | default | meaning |
@@ -71,6 +110,10 @@ channel's model list). Nothing is applied; review before acting.
 | `--contains` | all | only models containing this substring |
 | `--include-disabled` | off | also test disabled channels |
 | `--timeout` | 60 | per-request timeout, seconds |
+| `--apply-prune` | off | after the audit, remove dead models from channel lists (writes) |
+| `--backup-out` | `<json>.backup.json` | rollback backup written before applying |
+| `--allow-empty-channel` | off | allow removing every model from a channel |
+| `--restore FILE` | — | write the lists from a backup back, then exit |
 
 ## Cost warning
 

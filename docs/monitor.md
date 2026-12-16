@@ -1,0 +1,125 @@
+# Monitor: keep status current without burning quota
+
+`audit` is one pass and stops. `modellens-monitor` stays running or is called
+from cron / systemd-timer: it probes only the models that are due, adapts how
+often by what the last probe found, notices catalogue changes, and writes
+`status.json` (schema `modellens/status@1`) plus a human-readable `status.md`.
+
+```bash
+modellens-monitor --config config.json --data history.json --status status.json
+```
+
+## How the cadence works
+
+| model state | how long until the next probe | why |
+|---|---|---|
+| never probed (`unknown`) | now — first in line | no evidence yet |
+| `alive` | `--alive-interval` (default 3600s) | freshness costs one request each |
+| `down`, transient (429, timeout, 5xx) | `--down-interval` (default 21600s) | can recover by itself |
+| `down`, structural (400/402/403/404/410) | `--structural-interval` (default 86400s) | removed, unpaid, unauthorised, or refuses chat: waiting will not change it |
+| state proven by real traffic (`--usage-log`) | `--usage-interval` (default 86400s) | its traffic **is** the probe |
+
+Among due models, unknown ones first, then oldest-probed first. A single pass
+probes up to `--batch` (default 5) and sleeps `--tick` between passes; `--once`
+does one pass and exits.
+
+Why structural failures get their own longer interval: on two live gateways
+72% and 85% of down models were in that group, so probing them every 6 hours
+spent quota to learn nothing.
+
+### Passive evidence: zero-token liveness
+
+If the gateway keeps a request log, pass `--usage-log`. Magpie writes one line
+per served request to `~/.config/magpie/usage.jsonl` (model, provider, status,
+latency, TTFT, error type). ModelLens reads it from a byte offset and treats
+each entry as evidence:
+
+- a model that answered real traffic is proven alive without a probe;
+- a failure records why (client cancellations are ignored — they say nothing
+  about the model; an upstream "Arrearage" that arrives as HTTP 400 is a
+  payment problem, not a model rejecting chat);
+- either way that model is then probed only every `--usage-interval`
+  (default 24h).
+
+Only the newest sample per model is kept, so a busy gateway cannot flood the
+history file. `--usage-max-age` (default 86400s) ignores old entries.
+
+On a 359-model catalogue this covered 260 models in 24 hours and cut active
+probes by 72%. See [benchmarks](../benchmarks/README.md).
+
+## Catalog change detection
+
+Every `--discover-interval` (default 600s) `/models` is re-read and compared
+with the previous list:
+
+- newly listed models are recorded in `catalog.changes` (last 100), shown under
+  `## Catalog changes` in `status.md`, and GET a webhook `{"event":"catalog",
+  "added":[...],"removed":[...]}`. They have no evidence, so the next pass
+  probes them first.
+- removed models drop out of the monitored list.
+- the full id list is persisted in `catalog.ids`, so detection survives a
+  restart; the first discovery ever is a baseline and is not reported as all-new.
+- an empty/failed discovery is ignored — a network hiccup is not "everything
+  was removed".
+
+## Transitions and webhooks
+
+`alive → down` and `down → alive` are recorded in `transitions` (last 100) and
+under `## Recent changes` in `status.md`. `--webhook URL` POSTs each one as
+JSON `{"gateway": ..., "at": ..., "model": ..., "from": ..., "to": ...,
+"fail": ...}`; catalog changes use `{"event": "catalog", "at": ..., "added":
+[...], "removed": [...]}`.
+
+## Flags
+
+| flag | default | meaning |
+|---|---|---|
+| `--config` | `$MODELLENS_CONFIG` | config.json |
+| `--data` | `$MODELLENS_DATA` | probe history JSON |
+| `--endpoint` | first enabled | endpoint name |
+| `--status` | `status.json` | status JSON to write (`.md` sibling too) |
+| `--alive-interval` | 3600 | seconds between probes for an alive model |
+| `--down-interval` | 21600 | seconds for a transient down model |
+| `--structural-interval` | 86400 | seconds for a structural failure; set equal to `--down-interval` for the old uniform behaviour |
+| `--batch` | 5 | models per pass |
+| `--tick` | 10 | seconds between passes |
+| `--pace` | 0 | seconds between probes inside a pass |
+| `--discover-interval` | 600 | seconds between `/models` refreshes |
+| `--once` | off | one pass, write status, exit (cron-friendly) |
+| `--no-stream` | off | one request per probe instead of two; no TTFT |
+| `--check-tools` | off | also test tool calling on alive models |
+| `--contains` | all | only monitor ids containing this substring (full catalogue count is still reported as `advertised`) |
+| `--webhook URL` | — | POST transitions/catalog changes |
+| `--usage-log PATH` | — | gateway usage log for passive evidence (Magpie format) |
+| `--usage-max-age` | 86400 | ignore usage entries older than this |
+| `--usage-interval` | 86400 | probe interval for traffic-proven models |
+
+## status.json in one glance
+
+- `summary`: `advertised`, `monitored`, `alive`, `down`, `structural_down`,
+  `passive_alive`, `passive_down`, `unknown`, `alive_pct`
+- `models[]`: `id`, `state`, `fail`, `fail_status`, `evidence` (`probe` |
+  `usage`), `latency_ms`, `probed_at`, `last_ok_at`, `next_due_at`
+- `intervals_s`, `transitions`, `catalog` (`checked_at`, `total`, `ids`,
+  `changes`), `usage` (`log`, `offset`, `max_age_s`, `models`)
+
+## systemd
+
+`deploy/modellens-monitor.service` ships a unit tuned for quota: four hours for
+alive models and `--no-stream`, with the reasoning in comments and how to get
+one-hour freshness / TTFT back. `deploy/README.md` documents the deploy. The
+unit can also be installed per-user (`systemctl --user`) — both cloud
+deployments in this project run that way.
+
+## Honest limits
+
+- Passive evidence says "worked within the last 24h", not "works this second".
+  A traffic-proven model that breaks is exposed by the next real request — which
+  is usually sooner than the 4h active interval; a model with no traffic is
+  bounded by its active interval.
+- `--usage-log` understands Magpie's `usage.jsonl` fields. Other gateways need
+  an adapter or a file in that shape.
+- Probes cost tokens. A probe is a real completion (`Reply with exactly: OK`,
+  capped at 512 completion tokens). On the tested gateways prompt tokens were
+  13–317 (p50 81) because the gateway injects its own prompt: the model's reply
+  is tiny, the request is not.

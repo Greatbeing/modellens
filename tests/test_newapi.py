@@ -25,6 +25,7 @@ class FakeNewAPI:
         self.channels = channels            # list of channel dicts
         self.results = results              # {(channel_id, model): (success, message, time)}
         self.calls = []
+        self.updates = []                   # (channel_id, models) written via PUT
         outer = self
 
         class H(BaseHTTPRequestHandler):
@@ -54,11 +55,52 @@ class FakeNewAPI:
                     outer.calls.append((cid, model))
                     ok, message, t = outer.results.get((cid, model), (False, "unknown", 0.0))
                     body = {"success": ok, "message": message, "time": t}
+                elif url.path.startswith("/api/channel/") and url.path not in ("/api/channel/", "/api/channel/test/"):
+                    # GET /api/channel/{id}: one channel
+                    try:
+                        cid = int(url.path.rsplit("/", 1)[1])
+                    except ValueError:
+                        cid = None
+                    found = next((c for c in outer.channels if c.get("id") == cid), None)
+                    body = {"success": True, "data": found} if found else {"success": False, "message": "not found"}
                 else:
                     self.send_response(404)
                     self.end_headers()
                     return
                 raw = json.dumps(body).encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(raw)))
+                self.end_headers()
+                self.wfile.write(raw)
+
+            def do_PUT(self):
+                url = urlparse(self.path)
+                auth = self.headers.get("Authorization", "")
+                if auth != "Bearer test-token":
+                    self.send_response(401)
+                    self.end_headers()
+                    return
+                if url.path != "/api/channel/":
+                    self.send_response(404)
+                    self.end_headers()
+                    return
+                try:
+                    payload = json.loads(self.rfile.read(int(self.headers.get("Content-Length", "0"))))
+                except Exception:
+                    payload = {}
+                # New API rejects a body that carries status; and it must only
+                # carry non-sensitive fields (id + models are what we send).
+                if "status" in payload or set(payload) - {"id", "models"}:
+                    raw = json.dumps({"success": False, "message": "Invalid parameters"}).encode()
+                else:
+                    target = next((c for c in outer.channels if c.get("id") == payload.get("id")), None)
+                    if target is None:
+                        raw = json.dumps({"success": False, "message": "not found"}).encode()
+                    else:
+                        target["models"] = payload.get("models", "")
+                        outer.updates.append((payload.get("id"), payload.get("models")))
+                        raw = json.dumps({"success": True, "message": "", "data": target}).encode()
                 self.send_response(200)
                 self.send_header("Content-Type", "application/json")
                 self.send_header("Content-Length", str(len(raw)))
@@ -260,6 +302,115 @@ class MainTest(unittest.TestCase):
 
     def test_no_base_url_returns_2(self):
         self.assertEqual(NA.main(["--token", "x"]), 2)
+
+
+class ApplyPruneTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.srv = FakeNewAPI(
+            [ch(1, "alpha", ["m1", "m2"]), ch(2, "beta", ["m1", "m3"])],
+            {(1, "m1"): (True, "", 0.1), (1, "m2"): (False, "HTTP 429 rate limit", 0.2),
+             (2, "m1"): (True, "", 0.3), (2, "m3"): (False, "model not found 404", 0.1)})
+        self.client = NA.NewAPIClient(self.srv.url, "test-token", timeout=5)
+
+    def tearDown(self):
+        self.srv.stop()
+
+    def _prune(self):
+        channels = self.client.list_channels()
+        pairs = NA.probe_pairs(self.client, channels, passes=1)
+        audit = NA.build_audit(self.srv.url, channels, pairs)
+        return NA.prune_candidates(audit)
+
+    def test_dry_run_writes_nothing(self):
+        prune = self._prune()
+        before = [c["models"] for c in self.srv.channels]
+        report = NA.apply_prune(self.client, prune, dry_run=True)
+        self.assertEqual(self.srv.updates, [])
+        self.assertEqual([c["models"] for c in self.srv.channels], before)
+        self.assertTrue(report["dry_run"])
+        planned = [p for p in report["channels"] if p["status"] == "planned"]
+        self.assertEqual(len(planned), 2)
+        self.assertEqual(planned[0]["after"], ["m1"])
+
+    def test_apply_removes_dead_models_and_writes_backup(self):
+        prune = self._prune()
+        backup_path = os.path.join(self.tmp, "backup.json")
+        report = NA.apply_prune(self.client, prune, dry_run=False, backup_path=backup_path)
+        self.assertEqual(report.get("applied"), 2)
+        self.assertEqual(report.get("failed"), 0)
+        by_id = {c["id"]: c for c in self.srv.channels}
+        self.assertEqual(by_id[1]["models"], "m1")
+        self.assertEqual(by_id[2]["models"], "m1")
+        self.assertEqual(self.srv.updates, [(1, "m1"), (2, "m1")])
+        with open(backup_path, encoding="utf-8") as fh:
+            backup = json.load(fh)
+        self.assertEqual(backup["schema"], NA.BACKUP_SCHEMA)
+        self.assertEqual(backup["channels"][0]["before"], ["m1", "m2"])
+
+    def test_payload_only_sends_id_and_models(self):
+        # The fake server rejects any extra field; apply succeeding proves the
+        # minimal body is what goes over the wire.
+        prune = self._prune()
+        report = NA.apply_prune(self.client, prune, dry_run=False)
+        self.assertEqual(report.get("applied"), 2)
+
+    def test_restore_puts_lists_back(self):
+        prune = self._prune()
+        backup_path = os.path.join(self.tmp, "backup.json")
+        NA.apply_prune(self.client, prune, dry_run=False, backup_path=backup_path)
+        with open(backup_path, encoding="utf-8") as fh:
+            backup = json.load(fh)
+        report = NA.restore_prune(self.client, backup)
+        self.assertEqual(report["restored"], 2)
+        self.assertEqual(report["failed"], 0)
+        by_id = {c["id"]: c for c in self.srv.channels}
+        self.assertEqual(by_id[1]["models"], "m1,m2")
+        self.assertEqual(by_id[2]["models"], "m1,m3")
+
+    def test_skips_channel_that_would_become_empty_unless_allowed(self):
+        self.srv.channels.append(ch(9, "deadend", ["bad1", "bad2"]))
+        self.srv.results[(9, "bad1")] = (False, "HTTP 404", 0.1)
+        self.srv.results[(9, "bad2")] = (False, "HTTP 404", 0.1)
+        prune = self._prune()
+        report = NA.apply_prune(self.client, prune, dry_run=False)
+        plan = [p for p in report["channels"] if p["channel_id"] == 9][0]
+        self.assertEqual(plan["status"], "skip")
+        self.assertEqual({c["id"]: c["models"] for c in self.srv.channels}[9], "bad1,bad2")
+        report2 = NA.apply_prune(self.client, prune, dry_run=False, allow_empty=True)
+        plan2 = [p for p in report2["channels"] if p["channel_id"] == 9][0]
+        self.assertEqual(plan2["status"], "applied")
+        self.assertEqual({c["id"]: c["models"] for c in self.srv.channels}[9], "")
+
+    def test_skips_when_models_changed_since_audit(self):
+        prune = self._prune()
+        # after the audit, the channel's list changed (model already removed)
+        self.srv.channels[0]["models"] = "m1"
+        report = NA.apply_prune(self.client, prune, dry_run=False)
+        plan = [p for p in report["channels"] if p["channel_id"] == 1][0]
+        self.assertEqual(plan["status"], "skip")
+        self.assertIn("changed", plan["reason"])
+
+    def test_cli_apply_and_restore(self):
+        js = os.path.join(self.tmp, "r.json")
+        rc = NA.main(["--base-url", self.srv.url, "--token", "test-token",
+                      "--json", js, "--out", os.path.join(self.tmp, "r.md"),
+                      "--apply-prune"])
+        self.assertEqual(rc, 0)
+        self.assertEqual(self.srv.updates, [(1, "m1"), (2, "m1")])
+        backup_path = os.path.join(self.tmp, "r.backup.json")
+        self.assertTrue(os.path.exists(backup_path))
+        apply_doc = self._read_json(os.path.join(self.tmp, "r.apply.json"))
+        self.assertEqual(apply_doc["applied"], 2)
+        rc2 = NA.main(["--base-url", self.srv.url, "--token", "test-token",
+                       "--restore", backup_path])
+        self.assertEqual(rc2, 0)
+        by_id = {c["id"]: c for c in self.srv.channels}
+        self.assertEqual(by_id[1]["models"], "m1,m2")
+
+    def _read_json(self, path):
+        with open(path, encoding="utf-8") as fh:
+            return json.load(fh)
 
 
 if __name__ == "__main__":
