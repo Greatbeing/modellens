@@ -29,6 +29,13 @@ STATE_DOWN = "down"
 STATE_UNKNOWN = "unknown"
 KEEP_CATALOG_EVENTS = 100
 
+# A failure that will not fix itself: the model was removed, needs a paid plan,
+# the key lacks permission, or it refuses chat completions outright (image and
+# embedding models answer 400 to a chat probe forever). Re-probing these every
+# down_interval burns quota to learn nothing — on the gateways measured, 72% and
+# 85% of the down models were in this group.
+STRUCTURAL_STATUSES = frozenset({400, 402, 403, 404, 410})
+
 
 def _now_iso(now: float | None = None) -> str:
     return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() if now is None else now))
@@ -57,12 +64,35 @@ def derive_states(rows: list[dict], endpoint: str) -> dict:
         states[model] = {
             "state": STATE_ALIVE if ok else STATE_DOWN,
             "fail": None if ok else ml._failure_class(row),
+            # The status code is what classifies a failure; the human-readable
+            # `fail` string is for display and must not be parsed.
+            "status": row.get("status"),
             "latency_ms": row.get("latency_ms") if ok else None,
             "probed_at": row.get("probed_at"),
             "last_ok_at": row.get("probed_at") if ok else (prev or {}).get("last_ok_at"),
             "probed_ts": ts,
         }
     return states
+
+
+def is_structural_failure(st: dict | None) -> bool:
+    """A down state that will not recover without a config or catalogue change."""
+    if not st or st.get("state") != STATE_DOWN:
+        return False
+    try:
+        return int(st.get("status")) in STRUCTURAL_STATUSES
+    except (TypeError, ValueError):
+        return False
+
+
+def interval_for(st: dict | None, alive_interval: float, down_interval: float,
+                 structural_interval: float) -> float:
+    """Seconds before this model is due again, by what the last probe found."""
+    if not st or st.get("state") == STATE_UNKNOWN:
+        return 0.0
+    if st.get("state") == STATE_ALIVE:
+        return alive_interval
+    return structural_interval if is_structural_failure(st) else down_interval
 
 
 def is_due(state: str, last_ts: float | None, now: float,
@@ -80,14 +110,22 @@ def is_due(state: str, last_ts: float | None, now: float,
 
 
 def pick_due(models: list[str], states: dict, now: float,
-             alive_interval: float, down_interval: float) -> list[tuple[str, str]]:
-    """Due models, never-probed first, then oldest-probed first."""
+             alive_interval: float, down_interval: float,
+             structural_interval: float | None = None) -> list[tuple[str, str]]:
+    """Due models, never-probed first, then oldest-probed first.
+
+    With ``structural_interval`` set, a model whose last failure was structural
+    (404/402/410/…) waits that long instead of ``down_interval``: it cannot
+    recover by waiting, so probing it sooner only spends quota.
+    """
+    structural_interval = down_interval if structural_interval is None else structural_interval
     out: list[tuple[str, str, float]] = []
     for model in models:
         st = states.get(model)
         state = st["state"] if st else STATE_UNKNOWN
         last_ts = st.get("probed_ts") if st else None
-        if is_due(state, last_ts, now, alive_interval, down_interval):
+        interval = interval_for(st, alive_interval, down_interval, structural_interval)
+        if state == STATE_UNKNOWN or last_ts is None or now - last_ts >= interval:
             out.append((model, state, last_ts if last_ts is not None else 0.0))
     out.sort(key=lambda t: (0 if t[1] == STATE_UNKNOWN else 1, t[2], t[0]))
     return [(m, s) for m, s, _ in out]
@@ -97,7 +135,8 @@ def build_status(gateway: str, models: list[str], states: dict, now: float,
                  alive_interval: float, down_interval: float,
                  transitions: list[dict], version: str | None = None,
                  advertised: int | None = None,
-                 catalog: dict | None = None) -> dict:
+                 catalog: dict | None = None,
+                 structural_interval: float | None = None) -> dict:
     """The live status document (schema modellens/status@1).
 
     ``advertised`` is the gateway's full catalog size; ``monitored`` is the
@@ -106,16 +145,21 @@ def build_status(gateway: str, models: list[str], states: dict, now: float,
     gateway.
     """
     version = version or ml.SERVER_VERSION
+    structural_interval = down_interval if structural_interval is None else structural_interval
     entries = []
     counts = {STATE_ALIVE: 0, STATE_DOWN: 0, STATE_UNKNOWN: 0}
+    structural_down = 0
     for model in models:
         st = states.get(model)
         state = st["state"] if st else STATE_UNKNOWN
         counts[state] += 1
+        if is_structural_failure(st):
+            structural_down += 1
         entry = {
             "id": model,
             "state": state,
             "fail": st.get("fail") if st else None,
+            "fail_status": st.get("status") if st else None,
             "latency_ms": st.get("latency_ms") if st else None,
             "probed_at": st.get("probed_at") if st else None,
             "last_ok_at": st.get("last_ok_at") if st else None,
@@ -123,7 +167,7 @@ def build_status(gateway: str, models: list[str], states: dict, now: float,
         if state == STATE_UNKNOWN or not st or st.get("probed_ts") is None:
             entry["next_due_at"] = _now_iso(now)
         else:
-            interval = alive_interval if state == STATE_ALIVE else down_interval
+            interval = interval_for(st, alive_interval, down_interval, structural_interval)
             entry["next_due_at"] = _now_iso(st["probed_ts"] + interval)
         entries.append(entry)
     order = {STATE_ALIVE: 0, STATE_DOWN: 1, STATE_UNKNOWN: 2}
@@ -134,12 +178,15 @@ def build_status(gateway: str, models: list[str], states: dict, now: float,
         "gateway": gateway,
         "updated_at": _now_iso(now),
         "generated_by": f"modellens {version}",
-        "intervals_s": {"alive": alive_interval, "down": down_interval},
+        "intervals_s": {"alive": alive_interval, "down": down_interval,
+                        "structural_down": structural_interval},
         "summary": {
             "advertised": total if advertised is None else advertised,
             "monitored": total,
             "alive": counts[STATE_ALIVE],
             "down": counts[STATE_DOWN],
+            # Down models that will not recover by waiting: skip them longer.
+            "structural_down": structural_down,
             "unknown": counts[STATE_UNKNOWN],
             "alive_pct": round(counts[STATE_ALIVE] / total * 100.0, 1) if total else 0.0,
         },
@@ -154,11 +201,17 @@ def build_status(gateway: str, models: list[str], states: dict, now: float,
 def render_status_md(status: dict) -> str:
     """The human view of the same document: what works now, what just changed."""
     s = status["summary"]
+    structural = s.get("structural_down") or 0
+    down_note = f"{s['down']} down"
+    if structural:
+        # Say why some models are not being re-checked often: it looks like
+        # neglect otherwise.
+        down_note += f" ({structural} can't recover without a change — checked rarely)"
     lines = [
         f"# ModelLens status — {status['gateway']}", "",
         f"_Updated {status['updated_at']} · {s['advertised']} models · "
         f"**{s['alive']} alive ({s['alive_pct']:.0f}%)** · "
-        f"{s['down']} down · {s['unknown']} unknown_", "",
+        f"{down_note} · {s['unknown']} unknown_", "",
     ]
     transitions = status.get("transitions") or []
     if transitions:
@@ -215,6 +268,7 @@ class Monitor:
 
     def __init__(self, ctx: "ml.Context", ep: "ml.Endpoint", status_path: str, *,
                  alive_interval: float = 3600.0, down_interval: float = 21600.0,
+                 structural_interval: float = 86400.0,
                  batch: int = 5, tick: float = 10.0, pace: float = 0.0,
                  discover_interval: float = 600.0, check_stream: bool = True,
                  check_tools: bool = False, contains: str = "", webhook: str = "",
@@ -225,6 +279,7 @@ class Monitor:
         self.status_path = status_path
         self.alive_interval = alive_interval
         self.down_interval = down_interval
+        self.structural_interval = structural_interval
         self.batch = max(1, int(batch))
         self.tick = tick
         self.pace = pace
@@ -361,7 +416,8 @@ class Monitor:
             pass
         states = derive_states(self.ctx.store.rows, self.ep.name)
         models = self.models(now)
-        due = pick_due(models, states, now, self.alive_interval, self.down_interval)
+        due = pick_due(models, states, now, self.alive_interval, self.down_interval,
+                       self.structural_interval)
         probed = 0
         for model, old_state in due[:self.batch]:
             self.probe_one(model, old_state)
@@ -382,7 +438,8 @@ class Monitor:
                               self.alive_interval, self.down_interval,
                               self.transitions,
                               advertised=self._advertised or None,
-                              catalog=catalog)
+                              catalog=catalog,
+                              structural_interval=self.structural_interval)
         _atomic_write(self.status_path,
                       json.dumps(status, ensure_ascii=False, indent=2) + "\n")
         md_path = os.path.splitext(self.status_path)[0] + ".md"
@@ -416,6 +473,11 @@ def main(argv: list[str] | None = None) -> int:
                     help="seconds between probes for a model that answered (default 3600)")
     ap.add_argument("--down-interval", type=float, default=21600.0,
                     help="seconds between probes for a model that is down (default 21600)")
+    ap.add_argument("--structural-interval", type=float, default=86400.0,
+                    help="seconds between probes for a model whose last failure cannot "
+                         "fix itself (400/402/403/404/410: removed, unpaid, no permission, "
+                         "or refuses chat) — default 86400. Set equal to --down-interval "
+                         "to probe every down model the same")
     ap.add_argument("--batch", type=int, default=5,
                     help="max models to probe per pass (default 5)")
     ap.add_argument("--tick", type=float, default=10.0,
@@ -457,6 +519,7 @@ def main(argv: list[str] | None = None) -> int:
     mon = Monitor(
         ctx, ep, args.status,
         alive_interval=args.alive_interval, down_interval=args.down_interval,
+        structural_interval=args.structural_interval,
         batch=args.batch, tick=args.tick, pace=args.pace,
         discover_interval=args.discover_interval,
         check_stream=not args.no_stream, check_tools=args.check_tools,

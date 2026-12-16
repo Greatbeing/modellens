@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.12 - 2026-12-16
+
+### Added
+- `modellens-monitor --structural-interval` (default 86400s): a model whose last probe failed with 400/402/403/404/410 is removed, unpaid, unauthorised or refuses chat completions, so waiting will not change it. Those now wait the structural interval instead of `--down-interval`. Measured on two gateways, 72% and 85% of down models were in this group, so this removes most of the wasted quota. Transient failures (429, timeout, 5xx) keep the shorter interval because they can recover. The status document reports `summary.structural_down`, per-model `fail_status`, and `intervals_s.structural_down`; `status.md` says how many models are being checked rarely and why. Set `--structural-interval` equal to `--down-interval` to restore the old uniform behaviour.
 ## 0.2.11 - 2026-12-16
 
 ### Added

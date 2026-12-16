@@ -388,6 +388,13 @@ modellens-monitor --config config.json --data history.json --status status.json
 - **Adaptive cadence** — a model that answered is re-checked after
   `--alive-interval` (default 3600s); one that is down waits `--down-interval`
   (default 21600s). Never-probed models go first, then the oldest.
+- **Failures that cannot fix themselves are checked rarely.** A model whose last
+  probe returned 400, 402, 403, 404 or 410 is removed, unpaid, unauthorised or
+  refuses chat — waiting will not change it. Those wait `--structural-interval`
+  (default 86400s) instead of `--down-interval`. On the gateways measured, 72%
+  and 85% of the down models were in this group, so this is most of the wasted
+  quota. A transient failure (429, timeout, 5xx) keeps the shorter interval
+  because it really can recover.
 - **Sequential** — one probe at a time, the honest setting (concurrency caused
   self-inflicted 429s in testing). `--batch` caps how many models one pass probes.
 - **Transitions** — `alive → down` and `down → alive` are recorded in
@@ -409,9 +416,10 @@ systemd-timer friendly). `--no-stream` halves the requests per probe;
   "gateway": "magpie",
   "updated_at": "2026-12-16T01:00:00Z",
   "summary": {"advertised": 359, "monitored": 359, "alive": 214, "down": 145,
-              "unknown": 0, "alive_pct": 59.6},
+              "structural_down": 102, "unknown": 0, "alive_pct": 59.6},
   "models": [
     {"id": "agnes/agnes-3.0-flash", "state": "alive", "fail": null,
+     "fail_status": null,
      "latency_ms": 797.0, "probed_at": "2026-12-16T00:59:00Z",
      "last_ok_at": "2026-12-16T00:59:00Z", "next_due_at": "2026-12-16T01:59:00Z"}
   ],

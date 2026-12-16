@@ -395,5 +395,111 @@ class CatalogChangeTest(unittest.TestCase):
         self.assertEqual(mon.catalog_events, [])
 
 
+class StructuralFailureTest(unittest.TestCase):
+    """A model that answered 404 will still answer 404 in six hours.
+
+    Measured on two real gateways: 72% and 85% of the down models were in this
+    group, so re-probing them every down_interval spent quota to learn nothing.
+    """
+
+    NOW = 1_700_000_000.0
+
+    def st(self, status, state=MON.STATE_DOWN):
+        return {"state": state, "status": status}
+
+    def test_structural_statuses(self):
+        for code in (400, 402, 403, 404, 410):
+            self.assertTrue(MON.is_structural_failure(self.st(code)), code)
+
+    def test_transient_statuses(self):
+        for code in (429, 500, 502, 503, 504, 0, 499, None):
+            self.assertFalse(MON.is_structural_failure(self.st(code)), code)
+
+    def test_alive_is_never_structural(self):
+        self.assertFalse(MON.is_structural_failure(self.st(200, MON.STATE_ALIVE)))
+        self.assertFalse(MON.is_structural_failure(None))
+
+    def test_interval_for(self):
+        self.assertEqual(MON.interval_for(self.st(200, MON.STATE_ALIVE), 3600, 21600, 86400), 3600)
+        self.assertEqual(MON.interval_for(self.st(429), 3600, 21600, 86400), 21600)
+        self.assertEqual(MON.interval_for(self.st(404), 3600, 21600, 86400), 86400)
+        self.assertEqual(MON.interval_for(None, 3600, 21600, 86400), 0.0)
+
+    def test_structural_dead_is_not_due_before_its_interval(self):
+        states = {"gone": {"state": MON.STATE_DOWN, "status": 404,
+                           "probed_ts": self.NOW - 21600}}
+        # 6h since the probe: a transient failure would be due, a structural one not.
+        due = MON.pick_due(["gone"], states, self.NOW, 3600, 21600, 86400)
+        self.assertEqual(due, [])
+        due_later = MON.pick_due(["gone"], states, self.NOW + 86400 - 21600, 3600, 21600, 86400)
+        self.assertEqual([m for m, _ in due_later], ["gone"])
+
+    def test_transient_dead_still_due_at_down_interval(self):
+        states = {"slow": {"state": MON.STATE_DOWN, "status": 429,
+                           "probed_ts": self.NOW - 21600}}
+        self.assertEqual([m for m, _ in
+                          MON.pick_due(["slow"], states, self.NOW, 3600, 21600, 86400)],
+                         ["slow"])
+
+    def test_status_document_reports_the_split(self):
+        rows = [probe_row("ok", True, probed_at=iso(self.NOW - 10)),
+                probe_row("gone", False, 404, probed_at=iso(self.NOW - 10)),
+                probe_row("limited", False, 429, probed_at=iso(self.NOW - 10))]
+        states = MON.derive_states(rows, "gw")
+        s = MON.build_status("gw", ["ok", "gone", "limited"], states, self.NOW,
+                             3600, 21600, [], structural_interval=86400)
+        self.assertEqual(s["summary"]["down"], 2)
+        self.assertEqual(s["summary"]["structural_down"], 1)
+        self.assertEqual(s["intervals_s"]["structural_down"], 86400)
+        by = {m["id"]: m for m in s["models"]}
+        self.assertEqual(by["gone"]["fail_status"], 404)
+        # gone waits 24h, limited waits 6h
+        self.assertEqual(by["gone"]["next_due_at"], iso(self.NOW - 10 + 86400))
+        self.assertEqual(by["limited"]["next_due_at"], iso(self.NOW - 10 + 21600))
+        md = MON.render_status_md(s)
+        self.assertIn("can't recover without a change", md)
+
+    def test_monitor_skips_structural_dead_models(self):
+        tmp = tempfile.mkdtemp()
+        cfg = os.path.join(tmp, "config.json")
+        with open(cfg, "w", encoding="utf-8") as fh:
+            json.dump({"endpoints": [{"name": "gw", "base_url": "http://gw/v1"}]}, fh)
+        data = os.path.join(tmp, "history.json")
+        M.Store(data).append([probe_row("gone", False, 404, probed_at=iso(self.NOW - 21600)),
+                              probe_row("limited", False, 429, probed_at=iso(self.NOW - 21600))])
+        ctx = M.Context(cfg, data)
+        mon = MON.Monitor(ctx, ctx.endpoints[0], os.path.join(tmp, "status.json"),
+                          now_fn=lambda: self.NOW, sleep_fn=lambda s: None,
+                          structural_interval=86400)
+        seen = []
+
+        def fake(ep, model, check_stream=True):
+            seen.append(model)
+            return probe_row(model, True, probed_at=iso(self.NOW))
+
+        with mock.patch.object(M, "discover_models", return_value=["gone", "limited"]), \
+             mock.patch.object(M, "probe_model", side_effect=fake):
+            mon.run_once(self.NOW)
+        self.assertEqual(seen, ["limited"])   # 404 model is not re-probed at 6h
+
+    def test_cli_accepts_structural_interval(self):
+        tmp = tempfile.mkdtemp()
+        cfg = os.path.join(tmp, "config.json")
+        with open(cfg, "w", encoding="utf-8") as fh:
+            json.dump({"endpoints": [{"name": "gw", "base_url": "http://gw/v1"}]}, fh)
+        status = os.path.join(tmp, "status.json")
+        with mock.patch.object(M, "discover_models", return_value=["gone"]), \
+             mock.patch.object(M, "probe_model",
+                               side_effect=lambda ep, m, check_stream=True:
+                               probe_row(m, False, 404, probed_at=iso(self.NOW))):
+            rc = MON.main(["--config", cfg, "--data", os.path.join(tmp, "h.json"),
+                           "--status", status, "--once", "--structural-interval", "43200"])
+        self.assertEqual(rc, 0)
+        with open(status, encoding="utf-8") as fh:
+            doc = json.load(fh)
+        self.assertEqual(doc["intervals_s"]["structural_down"], 43200)
+        self.assertEqual(doc["summary"]["structural_down"], 1)
+
+
 if __name__ == "__main__":
     unittest.main()
