@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.15 - 2026-12-16
 
 ### Added
 - **New landing page** in `site/`: a self-contained, responsive dark-theme site with self-hosted fonts (Inter, Space Grotesk, JetBrains Mono), inline SVG lens mark, OG preview image (`assets/og.png`), sitemap and robots. Sections: hero with a real audit terminal, the evidence (40.4% never answered / 86 structural / 72.4% traffic-covered / 5.3% lookup), eight capability cards (Discover, Probe, Rank, Recommend, Audit, Monitor, Route, Use it everywhere), the loop (Discover → Probe → Rank → Recommend → Route + one-shot Audit / always-on Monitor), a **live audit panel** that reads `api/gateways.json` + `api/magpie.json` (static snapshot baked in for no-JS / fetch failure), quickstart with copy buttons, integrations, final CTA and footer. Mobile nav, scroll reveal (reduced-motion aware), accessible labels and focus styles.
