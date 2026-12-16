@@ -1,8 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.2.18 - 2026-12-16
 
 ### Changed
+- README (zh): each Chinese character in the first-column labels of the capability table and the scoring table is joined to its neighbours with a word joiner (U+2060), inside the NBSP-bound emoji + word. GitHub's CJK line breaking can no longer split `发现`、`探测`、`推荐`、`成功率`、`稳定性`、`处处可用` and the rest; verified in GitHub's actual render.
+- OpenDesign Go is now described as a ModelLens partner that provides trial credits (体验使用额度), in the README EN/ZH intro and acknowledgements, and in the site footer.
 - README: the remaining `Use it everywhere` / `处处 可用` labels now join with non-breaking spaces (verified in GitHub's render); Magpie callout and docs state precisely that `modellens_probe` is already in the store while `modellens_status` is in review as PR magpie-community/plugins#2635 (checks green, awaiting maintainer merge).
 - `docs/monitor.md` points at the Magpie community plugin as a `status.json` consumer.
 
