@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "modellens-mcp"
-version = "0.2.15"
+version = "0.2.16"
 description = "See which of your models actually works. MCP server, CLI and evidence-based routing proxy that discovers, probes, ranks and recommends models across OpenAI-compatible gateways."
 readme = "README.md"
 license = { text = "MIT" }
@@ -28,6 +28,8 @@ classifiers = [
 
 [project.urls]
 Homepage = "https://github.com/Greatbeing/modellens"
+Website = "https://greatbeing.github.io/modellens/"
+Documentation = "https://github.com/Greatbeing/modellens/tree/main/docs"
 Repository = "https://github.com/Greatbeing/modellens"
 Issues = "https://github.com/Greatbeing/modellens/issues"
 

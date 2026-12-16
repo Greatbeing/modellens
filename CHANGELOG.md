@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.16 - 2026-12-16
 
 ### Added
 - `README.zh-CN.md`: full Simplified Chinese translation of the README (same structure, tables, commands, JSON example, scoring formula and honest notes), with language links at the top of both READMEs.
