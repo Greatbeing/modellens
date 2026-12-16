@@ -1,13 +1,20 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+- `deploy/modellens-monitor.service` now ships `--alive-interval 14400 --no-stream`, with the reasoning written into the unit file. On two measured gateways (~330 models, ~40% alive) one hour plus streaming cost about 10,900 requests a day; four hours without streaming costs about 1,600, and a dead model is still noticed within four hours while the router's fallbacks and circuit breaker cover the gap. `deploy/README.md` documents the cadence as quota and how to restore one-hour freshness or TTFT measurement.
+
 ## 0.2.12 - 2026-12-16
 
 ### Added
 - `modellens-monitor --structural-interval` (default 86400s): a model whose last probe failed with 400/402/403/404/410 is removed, unpaid, unauthorised or refuses chat completions, so waiting will not change it. Those now wait the structural interval instead of `--down-interval`. Measured on two gateways, 72% and 85% of down models were in this group, so this removes most of the wasted quota. Transient failures (429, timeout, 5xx) keep the shorter interval because they can recover. The status document reports `summary.structural_down`, per-model `fail_status`, and `intervals_s.structural_down`; `status.md` says how many models are being checked rarely and why. Set `--structural-interval` equal to `--down-interval` to restore the old uniform behaviour.
+
 ## 0.2.11 - 2026-12-16
 
 ### Added
 - `modellens-monitor` now detects catalog changes: every `--discover-interval` it re-reads `/models` and diffs against the previous list. Newly listed models are recorded in `catalog.changes` (and `{"event":"catalog",...}` to `--webhook`) and get probed on the next pass (they have no evidence so pick_due puts them first). Removed models drop out of the list. The full catalog ids are persisted in `status.json` so changes survive a restart.
+
 ## 0.2.10 - 2026-12-16
 
 ### Added
