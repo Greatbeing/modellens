@@ -7,6 +7,8 @@
 
 ### Changed
 - README trimmed from ~610 to ~430 lines: the Configure, MCP server, audit, proxy and CLI reference sections moved to `docs/` (configuration, mcp-server, audit, proxy, cli) with short summaries left in the README.
+- README: removed the affiliate disclosure section and the OpenDesign Go tracking link; `opendesign-go` remains a plain endpoint preset. A separate Acknowledgements note thanks OpenDesign Go for trial credits.
+- Tests renamed to MeasurementIndependenceTest to match: measurement output must not carry promo links or partner names.
 
 ## 0.2.14 - 2026-12-16
 

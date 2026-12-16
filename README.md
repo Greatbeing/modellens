@@ -130,24 +130,6 @@ Full options and presets: [docs/configuration.md](docs/configuration.md).
 
 ---
 
-## Affiliate disclosure
-
-Some gateway links in this README are affiliate links: if you sign up through
-one, the gateway pays ModelLens a referral commission. They are labelled where
-they appear. You pay nothing extra; the project earns on a choice you were
-already making.
-
-ModelLens is free and open source; it has no paid tier, no hosted service and no
-subscription. Affiliate links are the only revenue.
-
-The rule that makes this work: **measurement is independent of revenue.** Scoring,
-ranking, routing and audit output never read revenue data. No gateway gets a
-higher score, a better position or a softer write-up because of a referral
-relationship.
-
-What ModelLens will not do: paid placement in rankings, undisclosed affiliate
-links, or edits to a measured result at a partner's request.
-
 ## Run as an MCP server
 
 Point any MCP client at `modellens` with `--config` and `--data`; six tools
@@ -375,6 +357,13 @@ Roadmap: more public-gateway audits (needs keys), HuggingFace dataset
 publication, richer New API governance, and broader gateway coverage.
 OpenAI-compatible `/v1/models` only for now; Anthropic and Gemini transports
 are not implemented.
+
+---
+
+## Acknowledgements
+
+Thanks to **OpenDesign Go** for trial credits that supported early model
+probing experiments.
 
 ---
 

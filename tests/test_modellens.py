@@ -1089,12 +1089,11 @@ class DiscoveryErrorTest(unittest.TestCase):
         self.assertIn("403", out)
 
 
-class RevenueIndependenceTest(unittest.TestCase):
-    """Measurement output must not carry referral links or partner names.
+class MeasurementIndependenceTest(unittest.TestCase):
+    """Measurement output must not carry promo links or partner names.
 
-    Money may come from affiliate links in the README, but nothing that ranks or
-    scores a model may read revenue data. Pinning the output is the cheap way to
-    notice when someone tries.
+    Scoring, ranking and audit output read only probe results. Pinning the
+    output is the cheap way to notice when someone tries to add anything else.
     """
 
     FORBIDDEN = ("affiliate", "utm_", "ref=", "open-design", "opendesign", "commission")
@@ -1104,12 +1103,12 @@ class RevenueIndependenceTest(unittest.TestCase):
         for word in self.FORBIDDEN:
             self.assertNotIn(word, low, f"measurement output mentions {word!r}")
 
-    def test_audit_report_has_no_partner_name_or_affiliate_link(self):
+    def test_audit_report_has_no_partner_name_or_promo_link(self):
         rows = [{"endpoint": "e", "model": "m1", "ok": True, "status": 200, "latency_ms": 100.0},
                 {"endpoint": "e", "model": "m2", "ok": False, "status": 429, "latency_ms": None}]
         self._assert_clean(M.build_audit("e", 2, rows, generated_at="T", workers=4))
 
-    def test_report_and_ranking_have_no_affiliate_link(self):
+    def test_report_and_ranking_have_no_promo_link(self):
         ctx = M.Context("", os.path.join(tempfile.mkdtemp(), "h.json"))
         ctx.endpoints = [M.Endpoint({"name": "e", "base_url": "http://e/v1"})]
         ctx.store.append([row(True, 200, 100.0, model="m1")])

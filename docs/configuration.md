@@ -26,13 +26,7 @@ measured. Any OpenAI-compatible gateway works without a preset (plain entry).
 | `siliconflow` | `https://api.siliconflow.cn/v1` | `SILICONFLOW_API_KEY` |
 | `deepinfra` | `https://api.deepinfra.com/v1/openai` | `DEEPINFRA_API_KEY` |
 | `groq` | `https://api.groq.com/openai/v1` | `GROQ_API_KEY` |
-| [`opendesign-go`](https://go.open-design.ai/?utm_source=affiliate&utm_medium=creator&utm_campaign=affiliate_evergreen&utm_content=aff_038&ref=d3f2ddeaef9e4c35979f48f0b744a653) | `https://amr-link.open-design.ai/v1` | `OPENDESIGN_API_KEY` |
-
-> **Affiliate link.** Signing up for OpenDesign Go through the link above earns
-> ModelLens a referral commission, at no extra cost to you. It buys nothing
-> else: the preset is not a measurement input, and a gateway that pays earns no
-> rank, no score adjustment and no softer write-up. See
-> [How ModelLens makes money](#how-modellens-makes-money).
+| `opendesign-go` | `https://amr-link.open-design.ai/v1` | `OPENDESIGN_API_KEY` |
 
 ```json
 {
@@ -50,6 +44,4 @@ modellens --config config.json --data history.json --once list_models
 
 Entries override any preset field (`name`, `base_url`, `api_key`, `enabled`);
 unknown presets without a `base_url` are skipped. Preset entries stay connection
-details only. Affiliate links are welcome for any gateway that runs a referral
-programme, as long as each one is labelled: a table where only one vendor is
-monetised reads as an ad slot, not a list.
+details only: a preset never buys a score, a rank or wording.
