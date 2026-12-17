@@ -1,11 +1,16 @@
 name: Publish site
 
-# Builds the landing page (site/) and the static API (from audits/) and publishes
-# both to the gh-pages branch. One workflow owns gh-pages; deploy_status.sh is a
-# thin wrapper that dispatches this workflow.
+# Builds the landing page (site/), the static API (from audits/) and the README
+# badges (make_badge.py) and publishes all three to the gh-pages branch. One
+# workflow owns gh-pages; deploy_status.sh is a thin wrapper that dispatches it.
 #
 # The API is verified before it is published: a missing or malformed audit must
 # not replace a working static API with a 404.
+#
+# The badges are ours rather than shields.io's: shields is frequently blocked or
+# slow on some networks (a broken badge looks like a missing number) and caches
+# every badge, so its download count lags. The schedule keeps our numbers fresh
+# without any third party deciding when they update.
 
 on:
   push:
@@ -14,7 +19,11 @@ on:
       - "site/**"
       - "audits/**"
       - "make_api.py"
+      - "make_badge.py"
       - ".github/workflows/pages.yml"
+  schedule:
+    # Every 6 hours: downloads and the latest audit change without a push.
+    - cron: "17 */6 * * *"
   workflow_dispatch:
 
 permissions:
@@ -31,6 +40,26 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Build the static API from audits
         run: python make_api.py --audits audits --out .api-tmp
+      - name: Build the README badges
+        run: python make_badge.py --out .badges-tmp
+      - name: Verify the badges
+        run: |
+          python - <<'PY'
+          import json, pathlib, xml.etree.ElementTree as ET
+          root = pathlib.Path(".badges-tmp/badges")
+          want = ["version.svg", "downloads.svg", "tests.svg", "python.svg",
+                  "dependencies.svg", "license.svg", "registry.svg",
+                  "website.svg", "magpie.svg", "models-alive.svg"]
+          for name in want:
+              path = root / name
+              assert path.is_file(), f"missing badge {name}"
+              ET.fromstring(path.read_text())  # well-formed XML or fail
+          meta = json.loads((root / "badges.json").read_text())
+          assert meta["schema"] == "modellens/badges@1"
+          print("badges:", ", ".join(want))
+          print("version", meta["version"], "| downloads", meta["downloads"],
+                "| ci", meta.get("ci"))
+          PY
       - name: Verify the generated payloads
         run: |
           python - <<'PY'
@@ -67,6 +96,8 @@ jobs:
           cp -R site/. gh-pages/
           mkdir -p gh-pages/api
           cp -R .api-tmp/api/. gh-pages/api/
+          mkdir -p gh-pages/badges
+          cp -R .badges-tmp/badges/. gh-pages/badges/
           touch gh-pages/.nojekyll
           cd gh-pages
           git config user.name "github-actions[bot]"
@@ -76,5 +107,5 @@ jobs:
             echo "site unchanged"
             exit 0
           fi
-          git commit -q -m "site: deploy landing page + api (${GITHUB_SHA:0:7})"
+          git commit -q -m "site: deploy landing page, api and badges (${GITHUB_SHA:0:7})"
           git push -q origin gh-pages

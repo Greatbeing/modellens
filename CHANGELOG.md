@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- **`make_badge.py`: the README badges are now generated and self-hosted.** Every badge in both READMEs is a plain SVG served from our own GitHub Pages (`badges/version.svg`, `badges/downloads.svg`, `badges/tests.svg`, `badges/models-alive.svg`, plus the static `python` / `dependencies` / `license` / `registry` / `website` / `magpie` ones), built by `pages.yml` and published with the site. Two problems go away:
+  - **They no longer disappear.** `img.shields.io` is frequently blocked or very slow on some networks, and a badge that cannot load looks exactly like a missing download count. GitHub Pages loads wherever the site loads.
+  - **They update on our schedule, not a cache's.** Shields sends `cache-control: max-age=43200` for the PyPI downloads badge (12 h) and `max-age=21600` for the version badge; `pages.yml` now rebuilds the badges every six hours and on every push, so the download number is at most one scheduled run old, and the version badge is read straight from `SERVER_VERSION`.
+- `badges/badges.json` publishes the same numbers in machine-readable form (`modellens/badges@1`): `version`, `downloads` (`last_day`/`last_week`/`last_month`), `downloads_source` (`pypistats` / `cached` / `unavailable`), `ci`, `models_alive_pct`.
+- The `tests` badge reads the latest `test.yml` conclusion from the GitHub API at build time (and `models-alive` reads the newest audit), so no badge depends on a third-party badge service at render time.
+
+### Changed
+- `tests/test_version_consistency.py` now asserts both READMEs contain **no** `img.shields.io` reference at all, and that `make_badge.py` derives the version from `SERVER_VERSION` instead of hard-coding it.
+
 ## 0.2.19 - 2026-12-17
 
 ### Fixed

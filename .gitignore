@@ -20,6 +20,9 @@ build/
 venv/
 .wallet.key
 .deploy-tmp/
+.badges/
+.badges-tmp/
+.api-tmp/
 tools/
 .msg
 .commitmsg
