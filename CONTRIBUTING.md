@@ -56,10 +56,15 @@ documented option; do not change the default behaviour for existing users.
   `pyproject.toml`, `server.json` and the PyPI badge in both README files, and
   move `## Unreleased` in `CHANGELOG.md` to the new version.
   `tests/test_version_consistency.py` fails if any copy disagrees.
-- README version badges are static `badge/PyPI-v<version>` URLs. Do not switch
-  back to `img.shields.io/pypi/v/...`: Shields caches that badge for six hours
-  (`cache-control: max-age=21600`), so it shows the previous version right
-  after a bump; a static badge changes URL with the version and cannot lag.
+- **README badges are ours, not shields.io.** `make_badge.py` renders every
+  badge as SVG and `pages.yml` publishes them under
+  `https://greatbeing.github.io/modellens/badges/`, rebuilt on every push and
+  every six hours. Do not add an `img.shields.io` badge: that host is blocked or
+  slow on some networks (the badge silently disappears) and it caches each
+  badge for hours, so its numbers lag with no way to refresh them. To add a
+  badge, add it to `make_badge.py` and reference
+  `badges/<name>.svg`; `tests/test_version_consistency.py` rejects any shields
+  reference in the READMEs.
 
 ## Reporting a bug
 

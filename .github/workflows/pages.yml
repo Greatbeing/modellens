@@ -24,6 +24,12 @@ on:
   schedule:
     # Every 6 hours: downloads and the latest audit change without a push.
     - cron: "17 */6 * * *"
+  workflow_run:
+    # The tests badge reads the latest test.yml conclusion, so republish when a
+    # run finishes — otherwise it would say "running" until the next schedule.
+    workflows: ["Tests"]
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
 
 permissions:

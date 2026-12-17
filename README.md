@@ -10,17 +10,17 @@
 your own traffic as free evidence, and a live status any router, UI or agent
 can consume.
 
-[![PyPI](https://img.shields.io/badge/PyPI-v0.2.19-38bdf8?style=flat-square&labelColor=0d1528)](https://pypi.org/project/modellens-mcp/)
-[![PyPI downloads](https://img.shields.io/pypi/dm/modellens-mcp?style=flat-square&labelColor=0d1528&color=8b5cf6)](https://pypistats.org/packages/modellens-mcp)
-[![Tests](https://img.shields.io/github/actions/workflow/status/Greatbeing/modellens/test.yml?branch=main&style=flat-square&labelColor=0d1528&label=tests)](https://github.com/Greatbeing/modellens/actions/workflows/test.yml)
-[![Python](https://img.shields.io/badge/Python-3.9%2B-2dd4bf?style=flat-square&labelColor=0d1528)](https://github.com/Greatbeing/modellens/blob/main/pyproject.toml)
-[![Zero deps](https://img.shields.io/badge/dependencies-0-2dd4bf?style=flat-square&labelColor=0d1528)](https://github.com/Greatbeing/modellens/blob/main/pyproject.toml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-64748b?style=flat-square&labelColor=0d1528)](https://github.com/Greatbeing/modellens/blob/main/LICENSE)
+[![PyPI](https://greatbeing.github.io/modellens/badges/version.svg)](https://pypi.org/project/modellens-mcp/)
+[![downloads](https://greatbeing.github.io/modellens/badges/downloads.svg)](https://pypistats.org/packages/modellens-mcp)
+[![tests](https://greatbeing.github.io/modellens/badges/tests.svg)](https://github.com/Greatbeing/modellens/actions/workflows/test.yml)
+[![Python](https://greatbeing.github.io/modellens/badges/python.svg)](https://github.com/Greatbeing/modellens/blob/main/pyproject.toml)
+[![dependencies](https://greatbeing.github.io/modellens/badges/dependencies.svg)](https://github.com/Greatbeing/modellens/blob/main/pyproject.toml)
+[![license](https://greatbeing.github.io/modellens/badges/license.svg)](https://github.com/Greatbeing/modellens/blob/main/LICENSE)
 <br>
-[![MCP Registry](https://img.shields.io/badge/MCP%20Registry-listed-8b5cf6?style=flat-square&labelColor=0d1528)](https://registry.modelcontextprotocol.io/servers/io.github.Greatbeing/modellens)
-[![Website](https://img.shields.io/badge/website-live-38bdf8?style=flat-square&labelColor=0d1528)](https://greatbeing.github.io/modellens/)
-[![Magpie community](https://img.shields.io/badge/Magpie%20community-tools--modellens-8b5cf6?style=flat-square&labelColor=0d1528)](https://github.com/magpie-community/plugins/tree/main/packages/modellens)
-[![Magpie gateway: models alive](https://img.shields.io/endpoint?url=https%3A%2F%2Fgreatbeing.github.io%2Fmodellens%2Fapi%2Fbadge%2Fmagpie.json&style=flat-square)](https://greatbeing.github.io/modellens/api/gateways.json)
+[![MCP Registry](https://greatbeing.github.io/modellens/badges/registry.svg)](https://registry.modelcontextprotocol.io/servers/io.github.Greatbeing/modellens)
+[![website](https://greatbeing.github.io/modellens/badges/website.svg)](https://greatbeing.github.io/modellens/)
+[![Magpie community](https://greatbeing.github.io/modellens/badges/magpie.svg)](https://github.com/magpie-community/plugins/tree/main/packages/modellens)
+[![Magpie models alive](https://greatbeing.github.io/modellens/badges/models-alive.svg)](https://greatbeing.github.io/modellens/api/gateways.json)
 
 </div>
 

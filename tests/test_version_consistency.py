@@ -1,12 +1,17 @@
-"""Release hygiene: one version everywhere, and README badges that cannot lag.
+"""Release hygiene: one version everywhere, and README badges we control.
 
-Shields caches its dynamic PyPI version badge for six hours
-(``cache-control: max-age=21600``), so after a release a live ``pypi/v/...``
-badge kept showing the previous version. The version badge is therefore a
-static ``badge/PyPI-v<version>`` URL: when the version changes, the URL changes
-and no cache can serve the old value. This test fails if a bump forgets any
-copy, so README-only changes can stay on main without needing a release — while
-an actual release can never ship with a stale badge again.
+Every badge in the READMEs is an SVG served from our own GitHub Pages
+(``make_badge.py`` builds them, ``pages.yml`` publishes them). Two reasons:
+
+* ``img.shields.io`` is frequently slow or unreachable from mainland China, so a
+  shields badge shows as a broken image — which looks like "the download count
+  is missing";
+* shields caches each badge (``cache-control: max-age=43200`` for PyPI
+  downloads), so its number can lag by hours with no way to force a refresh.
+
+This test keeps the READMEs off third-party badges and fails if a version bump
+forgets one of the copies, so README-only changes can stay on main without a
+release while an actual release can never ship with a stale badge.
 """
 import json
 import os
@@ -20,7 +25,7 @@ if ROOT not in sys.path:
 
 import modellens as ml  # noqa: E402
 
-BADGE_RE = re.compile(r"https://img\.shields\.io/badge/PyPI-v([0-9][0-9A-Za-z.]*)-[0-9a-fA-F]+")
+SITE_BADGES = "https://greatbeing.github.io/modellens/badges/"
 
 
 def read(name):
@@ -43,17 +48,22 @@ class VersionConsistencyTest(unittest.TestCase):
         self.assertIsNotNone(m, "CHANGELOG.md has no released version heading")
         self.assertEqual(m.group(1), version)
 
-    def test_readme_version_badges_are_static_and_current(self):
-        version = ml.SERVER_VERSION
+    def test_make_badge_reads_the_same_version(self):
+        # make_badge.py renders the version badge from SERVER_VERSION; if it
+        # ever hard-codes a version instead, this catches it.
+        source = read("make_badge.py")
+        self.assertIn('line.startswith("SERVER_VERSION")', source)
+        self.assertNotRegex(source, r'badge_svg\("PyPI",\s*"v\d')
+
+    def test_readmes_use_self_hosted_badges_only(self):
         for name in ("README.md", "README.zh-CN.md"):
             text = read(name)
-            badges = BADGE_RE.findall(text)
-            self.assertEqual(
-                badges, [version],
-                f"{name}: version badge must be badge/PyPI-v{version} (found {badges})")
-            # A dynamic shields PyPI badge is cached for 6h and will show the
-            # previous release right after a bump — never use it for the version.
-            self.assertNotIn("img.shields.io/pypi/v/", text, name)
+            self.assertNotIn("img.shields.io", text,
+                             f"{name}: badges must be served from {SITE_BADGES} "
+                             "(shields is blocked or slow in some networks)")
+            self.assertNotIn("shields.io/endpoint", text, name)
+            self.assertIn(SITE_BADGES + "version.svg", text, name)
+            self.assertIn(SITE_BADGES + "downloads.svg", text, name)
 
 
 if __name__ == "__main__":
