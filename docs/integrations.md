@@ -10,7 +10,7 @@ or used to route a request.
 | **LiteLLM** | Generates a `model_list` containing only models that answered. LiteLLM health-checks what you configured; this decides what to configure. | [`integrations/litellm/`](../integrations/litellm/) |
 | **New API** | Model-level audit over every channel × model via New API's own channel-test endpoint, plus `--apply-prune` to remove the dead ids from channel lists (backup + `--restore`). | [`integrations/newapi/`](../integrations/newapi/) |
 | **JSON API** | `api/gateways.json` and `api/<gateway>.json` — anything that routes models can read them. | [greatbeing.github.io/modellens/api/gateways.json](https://greatbeing.github.io/modellens/api/gateways.json) |
-| **Badge** | A measured health badge for any gateway README. | [api/badge/magpie.json](https://greatbeing.github.io/modellens/api/badge/magpie.json) |
+| **Badge** | A measured health badge for any gateway README, served from our own Pages so it loads where shields.io is blocked. | [badges/models-alive.svg](https://greatbeing.github.io/modellens/badges/models-alive.svg) |
 | **MCP** | `list_models`, `probe`, `ranking`, `recommend`, `report`, `audit` over stdio; `audit`/`report` can return JSON. | README → Run as an MCP server |
 
 ## Reading status.json

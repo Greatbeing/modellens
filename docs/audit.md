@@ -100,10 +100,15 @@ without depending on anyone's uptime:
 | [`api/gateways.json`](https://greatbeing.github.io/modellens/api/gateways.json) | every audited gateway, newest audit each |
 | [`api/<gateway>.json`](https://greatbeing.github.io/modellens/api/magpie.json) | one gateway's full audit (`modellens/audit@1`) |
 | [`api/badge/<gateway>.json`](https://greatbeing.github.io/modellens/api/badge/magpie.json) | shields.io endpoint payload |
+| [`badges/models-alive.svg`](https://greatbeing.github.io/modellens/badges/models-alive.svg) | the same health badge as SVG, served by us |
 
 Drop a live health badge on any gateway or client README — the number is
 measured, and it updates when the audit is republished:
 
 ```markdown
-![models alive](https://img.shields.io/endpoint?url=https%3A%2F%2Fgreatbeing.github.io%2Fmodellens%2Fapi%2Fbadge%2Fmagpie.json)
+![models alive](https://greatbeing.github.io/modellens/badges/models-alive.svg)
 ```
+
+The SVG is served from GitHub Pages, so it loads on networks where
+`img.shields.io` is blocked or slow. If you prefer shields, the endpoint payload
+above still works — it just renders through a third party that caches it.

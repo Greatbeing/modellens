@@ -243,6 +243,32 @@
   }
   loadLive();
 
+  /* ---------- PyPI downloads ----------
+     The number comes from badges/badges.json, which pages.yml rebuilds every
+     six hours. It is the same figure the README badge shows, so the two can
+     never disagree. Nothing is shown if the fetch fails: a guess would be
+     worse than an empty line. */
+  function humanCount(n) {
+    n = Number(n) || 0;
+    if (n >= 1000000) return (n / 1000000).toFixed(1).replace(/\.0$/, "") + "M";
+    if (n >= 1000) return (n / 1000).toFixed(1).replace(/\.0$/, "") + "k";
+    return String(n);
+  }
+
+  function loadDownloads() {
+    var el = $("live-downloads");
+    if (!el || !window.fetch) return;
+    fetch("badges/badges.json", { cache: "no-cache" })
+      .then(function (res) { if (!res.ok) throw new Error("HTTP " + res.status); return res.json(); })
+      .then(function (meta) {
+        var d = meta && meta.downloads;
+        if (!d) return;
+        el.textContent = humanCount(d.last_month) + " downloads/month on PyPI";
+      })
+      .catch(function () { /* leave the static label alone */ });
+  }
+  loadDownloads();
+
   /* ---------- footer year ---------- */
   var year = $("year");
   if (year) year.textContent = String(new Date().getFullYear());

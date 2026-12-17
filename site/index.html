@@ -233,7 +233,7 @@
           <article class="feature reveal">
             <div class="feature-icon i-rose" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg></div>
             <h3>Use it everywhere</h3>
-            <p class="what">MCP server, Open WebUI filter, LiteLLM config, New API cleanup, public JSON API and a shields badge.</p>
+            <p class="what">MCP server, Open WebUI filter, LiteLLM config, New API cleanup, public JSON API and a self-hosted health badge.</p>
             <p class="problem"><span class="p-label">Problem</span> Put the truth where I already work.</p>
           </article>
         </div>
@@ -356,7 +356,8 @@
             <span class="live-foot-label">Consume it:</span>
             <a href="api/gateways.json">gateways.json</a>
             <a href="api/magpie.json">magpie.json</a>
-            <a href="api/badge/magpie.json">shields badge</a>
+            <a href="badges/models-alive.svg">health badge</a>
+            <a href="https://pypistats.org/packages/modellens-mcp" id="live-downloads">PyPI downloads</a>
             <a href="https://github.com/Greatbeing/modellens/blob/main/audits/magpie-2026-12.md" target="_blank" rel="noopener">full report <span class="ext" aria-hidden="true">↗</span></a>
           </div>
         </div>
@@ -461,10 +462,11 @@
             <h3>JSON API <span class="int-app">static</span></h3>
             <p><code>api/gateways.json</code> and per-gateway audits at a stable URL. Anything that routes models can read them.</p>
           </a>
-          <a class="int-card reveal" href="api/badge/magpie.json">
+          <a class="int-card reveal" href="badges/models-alive.svg">
             <span class="int-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4 6v6c0 4.4 3.4 8.2 8 9 4.6-.8 8-4.6 8-9V6l-8-3Z"/><path d="m8.5 12 2.3 2.3L16 9.5"/></svg></span>
-            <h3>Shields badge <span class="int-app">README</span></h3>
+            <h3>Health badge <span class="int-app">README</span></h3>
             <p>A measured health badge for your gateway README. It is a URL, not an uptime service.</p>
+            <p class="int-badge-live"><img src="badges/models-alive.svg" alt="Magpie models alive" height="20" width="165"></p>
           </a>
         </div>
       </div>
@@ -526,7 +528,7 @@
         <h4>Data</h4>
         <a href="api/gateways.json">Gateways JSON</a>
         <a href="api/magpie.json">Latest audit JSON</a>
-        <a href="api/badge/magpie.json">Shields badge</a>
+        <a href="badges/models-alive.svg">Health badge</a>
         <a href="https://github.com/Greatbeing/modellens/blob/main/audits/magpie-2026-12.md" target="_blank" rel="noopener">Published report</a>
       </div>
     </div>

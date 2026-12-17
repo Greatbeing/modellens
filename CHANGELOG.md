@@ -11,6 +11,7 @@
 
 ### Changed
 - `tests/test_version_consistency.py` now asserts both READMEs contain **no** `img.shields.io` reference at all, and that `make_badge.py` derives the version from `SERVER_VERSION` instead of hard-coding it.
+- `docs/audit.md` and `docs/integrations.md` point at the self-hosted `badges/models-alive.svg` (the shields endpoint payload is still documented for anyone who prefers it). The landing page's integrations card now renders the real badge from that file, and the live panel footer reads `badges/badges.json` to show "N downloads/month on PyPI" — the same number the README badge shows, so the two cannot disagree.
 
 ## 0.2.19 - 2026-12-17
 
