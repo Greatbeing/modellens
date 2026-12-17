@@ -31,8 +31,12 @@ spent quota to learn nothing.
 
 If the gateway keeps a request log, pass `--usage-log`. Magpie writes one line
 per served request to `~/.config/magpie/usage.jsonl` (model, provider, status,
-latency, TTFT, error type). ModelLens reads it from a byte offset and treats
-each entry as evidence:
+latency, TTFT, error type, agent). ModelLens reads it from a byte offset and
+treats entries from **real clients** as evidence. Probe traffic is not
+evidence: rows from ModelLens's own active probes (`agent: Python-urllib`) and
+Magpie's provider tests (`agent: magpie`, `source: probe`/`search`,
+`kind: provider_test`…) are skipped, otherwise a probe would certify itself as
+"real traffic":
 
 - a model that answered real traffic is proven alive without a probe;
 - a failure records why (client cancellations are ignored — they say nothing
@@ -44,8 +48,11 @@ each entry as evidence:
 Only the newest sample per model is kept, so a busy gateway cannot flood the
 history file. `--usage-max-age` (default 86400s) ignores old entries.
 
-On a 359-model catalogue this covered 260 models in 24 hours and cut active
-probes by 72%. See [benchmarks](../benchmarks/README.md).
+Real traffic can be sparse. On one 359-model audit catalogue, after excluding
+synthetic rows, **5 models (1.4%)** had real client traffic within 24 hours —
+probes remain the main source of evidence unless users call many models. An
+earlier figure of 72.4% here had counted our own probes and is withdrawn. See
+[benchmarks](../benchmarks/README.md).
 
 ## Catalog change detection
 

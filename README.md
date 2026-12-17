@@ -10,7 +10,7 @@
 your own traffic as free evidence, and a live status any router, UI or agent
 can consume.
 
-[![PyPI](https://img.shields.io/badge/PyPI-v0.2.18-38bdf8?style=flat-square&labelColor=0d1528)](https://pypi.org/project/modellens-mcp/)
+[![PyPI](https://img.shields.io/badge/PyPI-v0.2.19-38bdf8?style=flat-square&labelColor=0d1528)](https://pypi.org/project/modellens-mcp/)
 [![PyPI downloads](https://img.shields.io/pypi/dm/modellens-mcp?style=flat-square&labelColor=0d1528&color=8b5cf6)](https://pypistats.org/packages/modellens-mcp)
 [![Tests](https://img.shields.io/github/actions/workflow/status/Greatbeing/modellens/test.yml?branch=main&style=flat-square&labelColor=0d1528&label=tests)](https://github.com/Greatbeing/modellens/actions/workflows/test.yml)
 [![Python](https://img.shields.io/badge/Python-3.9%2B-2dd4bf?style=flat-square&labelColor=0d1528)](https://github.com/Greatbeing/modellens/blob/main/pyproject.toml)
@@ -53,11 +53,14 @@ state once and **Monitor** to keep it current.
 with [benchmarks/reproduce.py](https://github.com/Greatbeing/modellens/blob/main/benchmarks/reproduce.py):
 
 - **359 models → 214 answered at least once; 145 never did.**
-- **72%** of those 359 were covered by *real traffic* within 24 hours — their
-  liveness costs zero tokens.
-- On two live cloud gateways the monitor went from **~12,000 → ~850 probe
-  requests/day** using adaptive intervals, structural-failure backoff and
-  passive usage evidence.
+- **Real traffic is evidence — only when it is not our own probe.** After
+  excluding ModelLens's probe rows (`agent: Python-urllib`) from a local
+  Magpie log, **5 of the 359 models (1.4%)** had real client traffic within
+  24 hours. An earlier figure of 72.4% here had counted our own probes; it is
+  withdrawn. See [benchmarks](https://github.com/Greatbeing/modellens/blob/main/benchmarks/README.md#2-your-own-traffic-is-a-free-probe).
+- On two live cloud gateways the monitor went from **~12,000 → ~1,600
+  requests/day** using adaptive intervals, structural-failure backoff and a
+  four-hour cadence — before counting any passive traffic.
 
 **Running Magpie?** The monitor can read Magpie's request log as free liveness
 evidence, and the [Magpie community plugin](https://github.com/magpie-community/plugins/tree/main/packages/modellens)
@@ -207,14 +210,18 @@ modellens-monitor --config config.json --data history.json --status status.json
   `--webhook`) and get probed on the next pass — a newly added free model has
   no evidence yet so it goes first. Removed models drop out of the list.
 - **Passive evidence, zero tokens** — `--usage-log` points at the gateway's own
-  request log (Magpie's `~/.config/magpie/usage.jsonl`). Every served request in
-  it is evidence: a model that just answered is proven alive without a probe,
-  and a failure there records why. Those models are then probed only every
-  `--usage-interval` (default 86400s), because their traffic *is* the probe —
-  if one breaks, the next real request writes the error to the same log.
-  Measured on a 359-model catalogue: 260 models were covered by real traffic in
-  24 hours, cutting active probes by 72%. The log is read from a byte offset and
-  only the newest sample per model is kept, so it never floods the history file.
+  request log (Magpie's `~/.config/magpie/usage.jsonl`). A request from a real
+  client is evidence: a model that just answered is proven alive without a
+  probe, and a failure there records why; it is then probed only every
+  `--usage-interval` (default 86400s). **Probe traffic is not evidence** — rows
+  from ModelLens's own active probes (`agent: Python-urllib`) and Magpie's
+  provider tests (`agent: magpie` / `source: probe`) are skipped, otherwise a
+  probe would certify itself as "real traffic". The log is read from a byte
+  offset and only the newest sample per model is kept. Real client traffic can
+  be sparse: on one 359-model audit catalogue it covered **5 models (1.4%) in
+  24 hours**, so probes remain the main evidence unless your users call many
+  models. The earlier 72.4% measurement included our own probes and is
+  withdrawn.
 - **Two files** — `status.json` (schema `modellens/status@1`) and `status.md`.
 
 `--once` probes up to `--batch` due models, writes status and exits (cron /

@@ -100,7 +100,7 @@
           </div>
           <dl class="hero-facts">
             <div><dt>359</dt><dd>models audited on a live gateway</dd></div>
-            <div><dt>72<span>%</span></dt><dd>liveness read from real traffic, free</dd></div>
+            <div><dt>214</dt><dd>answered at least once</dd></div>
             <div><dt>0</dt><dd>runtime dependencies</dd></div>
           </dl>
         </div>
@@ -158,9 +158,9 @@
             <p>59.3% of the dead were structural — removed, unpaid, no permission, or refusing chat. Re-probing them sooner only burns quota.</p>
           </article>
           <article class="stat">
-            <div class="stat-num accent-violet">72.4<span>%</span></div>
+            <div class="stat-num accent-violet">1.4<span>%</span></div>
             <h3>covered by real traffic</h3>
-            <p>260 models were proven by requests your users already made — liveness at zero extra tokens.</p>
+            <p>5 of 359 models in 24h after excluding our own probe rows. The earlier 72% had counted probes and is withdrawn; traffic is a bonus, not the main evidence.</p>
           </article>
           <article class="stat">
             <div class="stat-num accent-rose">5.3<span>%</span></div>
@@ -264,7 +264,7 @@
             <span class="pulse-dot small" aria-hidden="true"></span>
             <span>All five share one evidence file</span>
             <code>history.json</code>
-            <span class="flow-store-meta">one store · one scoring model · 321 tests</span>
+            <span class="flow-store-meta">one store · one scoring model · 322 tests</span>
           </div>
           <div class="flow-options">
             <a class="flow-option" href="https://github.com/Greatbeing/modellens/blob/main/docs/audit.md" target="_blank" rel="noopener">
@@ -444,7 +444,7 @@
           <a class="int-card reveal" href="https://github.com/Greatbeing/modellens/tree/main/integrations/magpie" target="_blank" rel="noopener">
             <span class="int-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l2.2-7 4.1 14L15.5 12H21"/></svg></span>
             <h3>Magpie <span class="int-app">usage log</span></h3>
-            <p>Read Magpie's own request log as zero-token liveness evidence. On a 359-model gateway, 72% was covered in 24 hours.</p>
+            <p>Read Magpie's request log as zero-token evidence — real client calls only; our own probe rows and gateway tests are excluded.</p>
           </a>
           <a class="int-card reveal" href="https://github.com/magpie-community/plugins/tree/main/packages/modellens" target="_blank" rel="noopener">
             <span class="int-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M4.9 4.9l2.8 2.8M16.3 16.3l2.8 2.8M2 12h4M18 12h4M4.9 19.1l2.8-2.8M16.3 7.7l2.8-2.8"/></svg></span>
@@ -482,7 +482,7 @@
             <a class="btn btn-ghost btn-lg" href="https://github.com/Greatbeing/modellens" target="_blank" rel="noopener">Star on GitHub</a>
           </div>
           <div class="final-meta">
-            <span>Python 3.9+</span><span>Zero dependencies</span><span>321 tests</span><span>MIT licensed</span>
+            <span>Python 3.9+</span><span>Zero dependencies</span><span>322 tests</span><span>MIT licensed</span>
           </div>
         </div>
       </div>

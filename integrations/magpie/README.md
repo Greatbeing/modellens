@@ -29,17 +29,24 @@ modellens-monitor \
 
 What is Magpie-specific here:
 
-- **`--usage-log ~/.config/magpie/usage.jsonl`** — every request Magpie served
-  (with `req`, `status`, `ms`, `ttft_ms`, `err_type`) is evidence. A model that
-  answered real traffic is proven alive without an extra completion; a failure
-  records why. On a 359-model Magpie catalogue **260 models (72.4%) were covered
-  by real traffic in 24 hours**, so active probes dropped 72%. Clients cancelling
-  a request are ignored, and upstream `Arrearage` (arriving as HTTP 400) is
-  classified as a payment problem, not a model that rejects chat.
+- **`--usage-log ~/.config/magpie/usage.jsonl`** — a request from a **real
+  client** (with `req`, `status`, `ms`, `ttft_ms`, `err_type`, `agent`) is
+  evidence. A model that answered real traffic is proven alive without an
+  extra completion; a failure records why. Rows produced by probes are skipped
+  (`agent: Python-urllib` is ModelLens's own probe; `agent: magpie` /
+  `source: probe` is Magpie's test), otherwise a probe would certify itself as
+  real traffic. Real traffic can be sparse: on one 359-model catalogue, after
+  excluding synthetic rows, only **5 models (1.4%) had real client traffic in
+  24 hours** — probes remain the main evidence. (An earlier 72.4% figure
+  counted our own probe rows and is withdrawn.) Clients cancelling a request
+  are ignored, and upstream `Arrearage` (arriving as HTTP 400) is classified
+  as a payment problem, not a model that rejects chat.
 - **`--alive-interval 14400 --no-stream`** — the shipped Magpie cadence: alive
   models every four hours, one request per probe, structural failures only once
-  a day. On two live Magpie hosts this took probe traffic from about 12,000
-  requests/day to ~850/day.
+  a day. On two live Magpie hosts adaptive intervals + structural backoff +
+  this cadence took traffic from about 12,000 requests/day to ~1,600/day
+  before any passive evidence; real client traffic can lower that further
+  depending on how many models your users actually call.
 - The monitor also re-reads `/v1/models` every `--discover-interval` (600 s) and
   records new/removed models under `catalog.changes`.
 

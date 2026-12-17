@@ -62,18 +62,32 @@ green.** That is the gap `modellens-newapi` and model-level probing close.
 
 ## 2. Your own traffic is a free probe
 
-`benchmarks/reproduce.py --usage-log ~/.config/magpie/usage.jsonl` (24h window):
+**Earlier revisions of this benchmark reported that 72.4% (260/359) of the
+catalogue was covered by real traffic in 24 hours. That was wrong and is
+withdrawn.** Magpie's usage log also records ModelLens's own active probes
+(HTTP requests from `agent: Python-urllib`) and Magpie's provider tests
+(`agent: magpie`, `source: probe`). In a 48-hour slice those Python-urllib
+probe rows alone touched 273 of the 359 models. The old number was measuring
+our own probes.
+
+`read_usage()` now skips synthetic rows: `agent` Python-urllib or magpie,
+`source` probe or search, and `kind` provider_test / model_list / api_detect /
+auto_mode_check_inferred. Real client requests (dsh, claude, opencode, …) are
+still evidence. Re-run:
+
+`benchmarks/reproduce.py --usage-log ~/.config/magpie/usage.jsonl` (24h window, 2026-12-17):
 
 ```
-evidence for 401 ids
-catalogue covered 260/359 = 72.4% (alive 165, down 95)
-models still needing an active probe: 99
-probes/day saved if covered models are probed 1x/day instead of 4h: 1300
+evidence for 14 ids
+catalogue covered 5/359 = 1.4% (alive 4, down 1)
+models still needing an active probe: 354
+probes/day saved if covered models are probed 1x/day instead of 4h: 25
 ```
 
-**72.4% of the catalogue was covered by real traffic within 24 hours.** Every
-one of those models is proven alive (or its failure recorded) at zero token
-cost. Only 99 models needed an active probe.
+**5 of 359 models (1.4%) had real client traffic within 24 hours.** Traffic
+that does show up is still free evidence — for those models — but on this
+gateway real traffic is sparse and active probes do the work. The earlier
+72.4% / 1300-probes-saved rows were products of the self-probe contamination.
 
 ## 3. `GET /v1/models/{id}` is not a liveness check
 
@@ -106,12 +120,17 @@ The same monitor code running on two cloud hosts, measured from their
 | monitor 0.2.9: 1h alive, 6h down, streaming | 2,824 probes (5,648 req) | 3,184 probes (6,368 req) |
 | + structural failures wait 24h | 2,309 probes (4,618 req) | 2,482 probes (4,964 req) |
 | + 4h alive interval, `--no-stream` | 797 | 803 |
-| + passive usage evidence | **445** | **409** |
 
-Requests are probes × 2 while streaming, probes × 1 after `--no-stream`. The
-last line was computed from each host's live `status.json`: being 166 of 249
-models had `evidence: usage`, god 181 of 256. Without passive evidence the same
-status would need 910 and 896 probes/day.
+Requests are probes × 2 while streaming, probes × 1 after `--no-stream`. This
+is about **12,000 → ~1,600 requests/day** across the two hosts with active
+probing alone.
+
+An earlier draft added a row "passive usage evidence: 445 / 409". That row is
+withdrawn: the `evidence: usage` states it counted were largely the monitor's
+own probe requests, which Magpie records in the same log. After synthetic rows
+are filtered (section 2), real client traffic is a bonus where it exists, not
+a guaranteed saving. We have not re-measured the two cloud hosts' corrected
+passive coverage; the reproducible local number is 5/359 models in 24h.
 
 These are two deployments (not a statistically representative sample), and the
 catalogue changes over time as the gateway adds and drops models.

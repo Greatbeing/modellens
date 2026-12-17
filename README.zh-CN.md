@@ -8,7 +8,7 @@
 
 **面向 OpenAI 兼容网关的主动探活层。** 真实补全、把你自己的流量当成免费证据，并输出一份路由、界面和 Agent 都能信任的实时状态。
 
-[![PyPI](https://img.shields.io/badge/PyPI-v0.2.18-38bdf8?style=flat-square&labelColor=0d1528)](https://pypi.org/project/modellens-mcp/)
+[![PyPI](https://img.shields.io/badge/PyPI-v0.2.19-38bdf8?style=flat-square&labelColor=0d1528)](https://pypi.org/project/modellens-mcp/)
 [![PyPI downloads](https://img.shields.io/pypi/dm/modellens-mcp?style=flat-square&labelColor=0d1528&color=8b5cf6)](https://pypistats.org/packages/modellens-mcp)
 [![Tests](https://img.shields.io/github/actions/workflow/status/Greatbeing/modellens/test.yml?branch=main&style=flat-square&labelColor=0d1528&label=tests)](https://github.com/Greatbeing/modellens/actions/workflows/test.yml)
 [![Python](https://img.shields.io/badge/Python-3.9%2B-2dd4bf?style=flat-square&labelColor=0d1528)](pyproject.toml)
@@ -46,8 +46,8 @@ ModelLens 测量列表仅仅宣称的东西。八项能力，共用一份历史�
 **实测，不是口号**——本仓库自带这些数字，可用 [benchmarks/reproduce.py](benchmarks/reproduce.py) 复现：
 
 - **359 个模型 → 214 个至少答过一次；145 个从未。**
-- 这 359 个里 **72%** 在 24 小时内被真实流量覆盖——它们的存活判断不花任何 token。
-- 两台线上云机的 monitor 从约 **12,000 → 850 次探测请求/天**，靠自适应间隔、结构性失败退避和被动流量证据。
+- **真实流量只有在不是我们自己探测的时候才算证据。** 在一份本地 Magpie 日志里排除 ModelLens 自己的探测行（`agent: Python-urllib`）后，24 小时内只有 **5/359 个模型（1.4%）** 有真实客户端流量。我们此前报告的 72.4% 把自身探测也算了进去，现已撤回；详见 [benchmarks](benchmarks/README.md#2-your-own-traffic-is-a-free-probe)。
+- 两台线上云机的 monitor 从约 **12,000 → 1,600 次请求/天**（自适应间隔 + 结构性失败退避 + 4 小时节奏，未计入任何被动流量）。
 
 **正在用 Magpie？** monitor 可以直接把 Magpie 的请求日志当作免费存活证据；[Magpie 社区插件](https://github.com/magpie-community/plugins/tree/main/packages/modellens) 已经给 Agent 提供 `modellens_probe`，`modellens_status`（零 token 缓存状态）正在 PR #2635 审核中。[Magpie 接入指南 →](integrations/magpie/)
 
@@ -157,7 +157,7 @@ modellens-monitor --config config.json --data history.json --status status.json
 - **串行**——一次一个探测，诚实的设置（并发测试中会造成自己打自己的 429）。`--batch` 限制每次 pass 探测多少模型。
 - **状态跃迁**——`alive → down` 与 `down → alive` 记录在 `status.json`（最近 100 条）并打印；`--webhook URL` 会把每条 POST 为 JSON。
 - **目录变化**——每个 `--discover-interval`（默认 600 秒）重新读 `/models` 并与上一次列表做 diff：新出现的模型记入 `catalog.changes`（并向 `--webhook` POST `{"event":"catalog",…}`），下一轮就会探测它——新上架的免费模型还没有证据，所以排在最前。被移除的模型从列表消失。
-- **被动证据，零 token**——`--usage-log` 指向网关自己的请求日志（Magpie 的 `~/.config/magpie/usage.jsonl`）。其中每条被服务的请求都是证据：刚回答过的模型无需探测即证明存活，失败记录下原因。之后这些模型只每 `--usage-interval`（默认 86400 秒）探测一次，因为它们的流量*本身*就是探针——哪天坏了，下一次真实请求会把错误写进同一份日志。在 359 个模型的目录上实测：24 小时内有 260 个模型被真实流量覆盖，主动探测减少 72%。日志按字节偏移读取，每个模型只保留最新样本，所以永远不会灌爆历史文件。
+- **被动证据，零 token**——`--usage-log` 指向网关自己的请求日志（Magpie 的 `~/.config/magpie/usage.jsonl`）。真实客户端的请求才是证据：刚回答过的模型无需探测即证明存活，失败记录下原因；之后它只每 `--usage-interval`（默认 86400 秒）探测一次。**探测流量不是证据**——ModelLens 自己的主动探测（`agent: Python-urllib`）和 Magpie 的 provider 测试（`agent: magpie` / `source: probe`）会被跳过，否则探测就会把自己认证成“真实流量”。日志按字节偏移读取，每个模型只保留最新样本。真实客户端流量可能很稀疏：在一份 359 个模型的审计目录上，24 小时内只覆盖 **5 个模型（1.4%）**，所以除非用户真的会调用很多模型，否则探测仍是主要证据。此前的 72.4% 统计包含了自身探测，现已撤回。
 - **两个文件**——`status.json`（schema `modellens/status@1`）和 `status.md`。
 
 `--once` 探测最多 `--batch` 个到期模型，写状态后退出（适合 cron / systemd-timer）。`--no-stream` 把每次探测的请求数减半；`--contains` 用模型 ID 子串限制监控范围。

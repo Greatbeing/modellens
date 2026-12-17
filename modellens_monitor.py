@@ -94,6 +94,14 @@ def read_usage(path: str, offset: int, max_age_s: float, now: float,
     Returns the evidence map and the byte offset to resume from. Only the newest
     sample per model is kept, so the result is bounded by the catalogue size and
     the history store is never flooded with log rows.
+
+    Probe traffic is not passive evidence. ModelLens's own active probes are
+    ordinary HTTP requests to Magpie and appear in the same usage log
+    (agent ``Python-urllib``); Magpie's own provider tests and model-list
+    requests appear too (agent ``magpie`` / source ``probe``). Counting them
+    would let a probe certify itself as "real traffic" and inflate coverage
+    hundreds of times over. Those rows are skipped; everything a real client
+    sent (dsh, claude, opencode, hermes, …) is still evidence.
     """
     evidence: dict[str, dict] = {}
     try:
@@ -117,6 +125,8 @@ def read_usage(path: str, offset: int, max_age_s: float, now: float,
                 except ValueError:
                     continue
                 if not isinstance(obj, dict):
+                    continue
+                if is_synthetic_usage(obj):
                     continue
                 ts = _parse_offset_ts(obj.get("t"))
                 if ts is None or now - ts > max_age_s:
@@ -151,6 +161,23 @@ def read_usage(path: str, offset: int, max_age_s: float, now: float,
     except OSError:
         pass
     return evidence, offset
+
+
+SYNTHETIC_USAGE_AGENTS = frozenset({"python-urllib", "magpie"})
+SYNTHETIC_USAGE_SOURCES = frozenset({"probe", "search"})
+SYNTHETIC_USAGE_KINDS = frozenset({"provider_test", "model_list", "api_detect", "auto_mode_check_inferred"})
+
+
+def is_synthetic_usage(obj: dict) -> bool:
+    """Rows in Magpie's usage log that ModelLens/Magpie generated themselves."""
+    agent = str(obj.get("agent") or "").strip().lower()
+    if agent in SYNTHETIC_USAGE_AGENTS:
+        return True
+    source = str(obj.get("source") or "").strip().lower()
+    if source in SYNTHETIC_USAGE_SOURCES:
+        return True
+    kind = str(obj.get("kind") or "").strip().lower()
+    return kind in SYNTHETIC_USAGE_KINDS
 
 
 def _parse_offset_ts(value) -> float | None:

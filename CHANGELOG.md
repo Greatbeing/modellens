@@ -1,11 +1,12 @@
 # Changelog
 
-## Unreleased
+## 0.2.19 - 2026-12-17
 
 ### Fixed
+- **Passive evidence no longer counts ModelLens's own probes.** Magpie's `usage.jsonl` records ModelLens's active probe requests as `agent: Python-urllib` (and gateway tests as `agent: magpie` / `source: probe`). `read_usage()` treated them as "real traffic", which inflated the measured passive coverage: the previous 72.4% (260/359) had mainly measured our own probes. Synthetic rows (`agent` Python-urllib/magpie, `source` probe/search, `kind` provider_test/model_list/api_detect/auto_mode_check_inferred) are now skipped; real clients (dsh, claude, opencode, hermes, …) are still evidence. Corrected measurement: **5/359 models (1.4%)** had real client traffic in 24 h on the local log. Withdrawn claims were corrected in both READMEs, docs/monitor.md, benchmarks/README.md, integrations/magpie/README.md and the website (hero fact, evidence card, Magpie card, OG image). `benchmarks/README.md` and the changelog record the withdrawal.
 - README version badge no longer lags a release. Shields caches its dynamic PyPI badge for six hours (`cache-control: max-age=21600`), so after a bump it showed the previous version. Both READMEs now use a static `badge/PyPI-v<version>` URL that changes with the version, and new `tests/test_version_consistency.py` fails if `modellens.SERVER_VERSION`, `pyproject.toml`, `server.json`, the latest CHANGELOG heading or either README badge disagree.
 - README (EN) relative links are absolute GitHub URLs so they also resolve on PyPI, where relative targets become `pypi.org/project/modellens-mcp/docs/...` (404). This includes the language switch, docs, integrations, deploy unit and benchmarks.
-- Site: test count in the loop/footer updated from 319 to 321 after adding the version-consistency tests.
+- Site: test count in the loop/footer updated to match the suite (now 322).
 
 ### Changed
 - GitHub repository **About** now has Homepage = https://greatbeing.github.io/modellens/ (plus refreshed description and topics `magpie`, `llm-gateway`).
