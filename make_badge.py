@@ -169,10 +169,16 @@ def newest_audit(root: str) -> dict | None:
 
 def fetch_ci(repo: str = REPO, timeout: float = 20.0) -> str | None:
     """Latest `test.yml` conclusion on main: success / failure / pending."""
+    token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN") or ""
+    headers = {"Accept": "application/vnd.github+json",
+               "User-Agent": "modellens-badges"}
+    if token:
+        # Unauthenticated requests from shared CI runner IPs hit the 60/hour
+        # limit easily; the workflow passes its token so this stays reliable.
+        headers["Authorization"] = "Bearer " + token
     req = urllib.request.Request(
         CI_RUNS.format(repo=repo),
-        headers={"Accept": "application/vnd.github+json",
-                 "User-Agent": "modellens-badges"})
+        headers=headers)
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             data = json.loads(resp.read().decode("utf-8"))
@@ -236,16 +242,16 @@ def main(argv: list[str] | None = None) -> int:
         ci_source = "cached" if ci else "unavailable"
     else:
         ci_source = "github api"
-    if ci:
-        # GitHub's own vocabulary is "success"/"failure"; a badge reads better
-        # with the words a person uses.
-        ci_text, ci_color = {
-            "success": ("passing", "#22c55e"),
-            "failure": ("failing", "#ef4444"),
-            "cancelled": ("cancelled", "#eab308"),
-            "pending": ("running", "#eab308"),
-        }.get(ci, (ci, "#ef4444"))
-        files["tests.svg"] = badge_svg("tests", ci_text, ci_color)
+    # GitHub's own vocabulary is "success"/"failure"; a badge reads better with
+    # the words a person uses. An unknown state still gets a file: a missing
+    # badge would render as a broken image, which is worse than "unknown".
+    ci_text, ci_color = {
+        "success": ("passing", "#22c55e"),
+        "failure": ("failing", "#ef4444"),
+        "cancelled": ("cancelled", "#eab308"),
+        "pending": ("running", "#eab308"),
+    }.get(ci or "", ("unknown", SLATE))
+    files["tests.svg"] = badge_svg("tests", ci_text, ci_color)
 
     audit = newest_audit(args.root)
     alive = None
@@ -255,10 +261,12 @@ def main(argv: list[str] | None = None) -> int:
             alive = float(summary.get("alive_pct") or 0)
         except (TypeError, ValueError):
             alive = None
-        if alive is not None:
-            files["models-alive.svg"] = badge_svg(
-                f"{audit.get('gateway') or 'gateway'} models",
-                f"{alive:.0f}% alive", alive_color(alive))
+    if alive is not None:
+        files["models-alive.svg"] = badge_svg(
+            f"{audit.get('gateway') or 'gateway'} models",
+            f"{alive:.0f}% alive", alive_color(alive))
+    else:
+        files["models-alive.svg"] = badge_svg("models", "no audit yet", SLATE)
 
     badge_dir = os.path.join(args.out, "badges")
     os.makedirs(badge_dir, exist_ok=True)

@@ -47,6 +47,10 @@ jobs:
       - name: Build the static API from audits
         run: python make_api.py --audits audits --out .api-tmp
       - name: Build the README badges
+        env:
+          # Only used to read the latest test.yml conclusion; an unauthenticated
+          # call from a shared runner IP is rate limited too easily.
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: python make_badge.py --out .badges-tmp
       - name: Verify the badges
         run: |
