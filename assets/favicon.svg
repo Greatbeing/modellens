@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="ModelLens">
+  <defs>
+    <linearGradient id="g" x1="8" y1="8" x2="56" y2="56" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#5eead4"/>
+      <stop offset=".52" stop-color="#38bdf8"/>
+      <stop offset="1" stop-color="#a78bfa"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="15" fill="#070b16"/>
+  <rect x="1" y="1" width="62" height="62" rx="14" fill="none" stroke="url(#g)" stroke-opacity=".45" stroke-width="1.5"/>
+  <circle cx="32" cy="32" r="17" fill="none" stroke="url(#g)" stroke-width="3"/>
+  <path d="M32 8v9M32 47v9M8 32h9M47 32h9" stroke="url(#g)" stroke-width="3" stroke-linecap="round"/>
+  <circle cx="32" cy="32" r="5.5" fill="url(#g)"/>
+</svg>

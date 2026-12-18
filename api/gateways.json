@@ -1,0 +1,17 @@
+{
+  "schema": "modellens/gateways@1",
+  "gateways": [
+    {
+      "gateway": "magpie",
+      "generated_at": "2026-12-15T16:32:20Z",
+      "advertised": 359,
+      "probed": 359,
+      "passes": 2,
+      "alive": 214,
+      "alive_pct": 59.6,
+      "never": 145,
+      "audit_url": "api/magpie.json",
+      "badge_url": "api/badge/magpie.json"
+    }
+  ]
+}

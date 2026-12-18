@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://greatbeing.github.io/modellens/sitemap.xml
