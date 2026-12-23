@@ -730,12 +730,20 @@ def _stale_connection_error(exc: Exception) -> bool:
 
 def open_upstream(ep: ml.Endpoint, model: str, payload: bytes, timeout: float,
                   client_auth: str | None, cfg: ProxyConfig,
-                  pool: ConnPool | None = None) -> Upstream:
+                  pool: ConnPool | None = None,
+                  client_user_agent: str | None = None) -> Upstream:
     """POST upstream. Always returns a handle; transport failure lands in .error."""
     started = time.monotonic()
     _, path = _conn_for(ep, timeout)
     headers = {"Content-Type": "application/json",
                "Accept": "text/event-stream, application/json"}
+    if client_user_agent:
+        # Keep the caller's identity. The gateway logs it (Magpie fills
+        # usage.jsonl's `agent` field from this header), so traffic that went
+        # through the proxy still reads as the real client and can count as
+        # passive evidence. Sending our own UA instead would relabel every
+        # proxied user as ModelLens and the monitor would discard them.
+        headers["User-Agent"] = client_user_agent
     auth = client_auth if (client_auth and cfg.forward_client_auth) else None
     headers["Authorization"] = auth or f"Bearer {ep.api_key or 'modellens'}"
 
@@ -1366,7 +1374,8 @@ class Handler(BaseHTTPRequestHandler):
                 continue
             payload = json.dumps({**body, "model": cand.model}).encode()
             up = open_upstream(ep, cand.model, payload, timeout, client_auth,
-                               self.app.cfg, self.app.pool)
+                               self.app.cfg, self.app.pool,
+                               client_user_agent=self.headers.get("User-Agent"))
             attempts.append({"id": cand.id, "status": up.status,
                              "ms": round(up.opened_ms, 1), "error": up.error})
 

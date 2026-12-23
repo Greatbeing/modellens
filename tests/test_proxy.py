@@ -89,7 +89,9 @@ class FakeHandler(BaseHTTPRequestHandler):
         except Exception:
             body = {}
         with Upstream.lock:
-            Upstream.calls.append({"body": body, "auth": self.headers.get("Authorization")})
+            Upstream.calls.append({"body": body,
+                                   "auth": self.headers.get("Authorization"),
+                                   "ua": self.headers.get("User-Agent")})
             spec = dict(Upstream.models.get(body.get("model"), {}))
         if spec.get("delay"):
             time.sleep(spec["delay"])
@@ -1063,6 +1065,42 @@ class ForwardClientAuthOptInTest(ProxyHarness):
         with Upstream.lock:
             auth = Upstream.calls[-1]["auth"]
         self.assertEqual(auth, "Bearer sk-client-secret")
+
+
+class ClientUserAgentForwardTest(ProxyHarness):
+    """The proxy must not relabel the caller.
+
+    Magpie fills usage.jsonl's `agent` from the request's User-Agent. If the
+    proxy replaced a real client's UA with its own, every proxied user request
+    would be logged as ModelLens and the monitor would discard it as synthetic
+    traffic — losing the free evidence exactly for the traffic that went
+    through us. Forwarding the caller's UA keeps that evidence intact.
+    """
+
+    models = {"m": {}}
+
+    @staticmethod
+    def history(store):
+        _rows(store, "gw", "m")
+
+    def test_client_user_agent_reaches_the_gateway(self):
+        status, _, _ = self.request(
+            {"model": "m", "messages": [{"role": "user", "content": "hi"}]},
+            headers={"User-Agent": "dsh/1.4.2 (real-client)"})
+        self.assertEqual(status, 200)
+        with Upstream.lock:
+            ua = Upstream.calls[-1]["ua"]
+        self.assertEqual(ua, "dsh/1.4.2 (real-client)")
+
+    def test_missing_client_user_agent_is_not_invented(self):
+        # http.client sends no User-Agent unless asked; the proxy must not make
+        # one up, or an anonymous caller would be recorded under a fake name.
+        status, _, _ = self.request(
+            {"model": "m", "messages": [{"role": "user", "content": "hi"}]})
+        self.assertEqual(status, 200)
+        with Upstream.lock:
+            ua = Upstream.calls[-1]["ua"]
+        self.assertIn(ua, (None, ""))
 
 
 if __name__ == "__main__":
