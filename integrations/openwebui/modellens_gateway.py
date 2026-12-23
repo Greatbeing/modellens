@@ -28,6 +28,43 @@ import httpx
 from pydantic import BaseModel, Field
 
 
+CHECKS = ("chat", "visible", "exact", "stream", "complete", "tools", "json")
+
+
+def parse_require(value):
+    """Normalize configured check names; reject typos instead of hiding all."""
+    if value is None:
+        return ()
+    if isinstance(value, str):
+        raw = value.split(",")
+    elif isinstance(value, (list, tuple, set)):
+        raw = []
+        for item in value:
+            if not isinstance(item, str):
+                raise ValueError("require must be check names (strings)")
+            raw.extend(item.split(","))
+    else:
+        raise ValueError("require must be comma-separated check names")
+    names = tuple(dict.fromkeys(part.strip().lower() for part in raw if part.strip()))
+    unknown = [name for name in names if name not in CHECKS]
+    if unknown:
+        raise ValueError("unknown check(s): " + ", ".join(unknown)
+                         + " (use " + ", ".join(CHECKS) + ")")
+    return names
+
+
+def check_passed(row, name):
+    """New audits use checks.<name>.last; old audits use boolean/count fields."""
+    checks = row.get("checks")
+    if isinstance(checks, dict):
+        item = checks.get(name)
+        if isinstance(item, dict) and "last" in item:
+            return item.get("last") is True
+    if name == "chat":
+        return bool(row.get("ok"))
+    return row.get(name + "_ok") is True
+
+
 def health_index(audit: Optional[dict]) -> dict:
     """Map model id -> its audit row. Anything malformed yields {} (fail open)."""
     if not isinstance(audit, dict):
@@ -43,24 +80,28 @@ def health_index(audit: Optional[dict]) -> dict:
 
 
 def pick_visible(model_ids, index, hide_unknown=False, only_reliable=False,
-                 show_verdict=False):
+                 show_verdict=False, require=()):
     """Which advertised models to offer, given measured health.
 
     - verdict "down" is dropped: it answered zero probes in the audit.
+    - verdict "blocked" / "non_chat" is dropped: no usable chat evidence.
     - a model the audit never saw is kept unless hide_unknown is set: absence
       of evidence is not evidence of failure.
     - `only_reliable` drops "flaky" too, for users who want no surprises.
     """
+    required = parse_require(require)
     visible = []
     for model_id in model_ids:
         row = index.get(model_id)
         if row is None:
-            if hide_unknown:
+            if hide_unknown or required:
                 continue
             visible.append({"id": model_id, "name": model_id})
             continue
         verdict = row.get("verdict")
-        if verdict == "down":
+        if verdict in ("down", "non_chat", "blocked"):
+            continue
+        if required and not all(check_passed(row, key) for key in set(required) | {"chat"}):
             continue
         if only_reliable and verdict != "reliable":
             continue
@@ -104,6 +145,7 @@ class Pipe:
                 "free-tier model that rate-limited once still works."
             ),
         )
+        REQUIRE_CHECKS: str = Field(default='', description='Required audit checks, e.g. stream,tools. Invalid names are ignored with a warning (fail open).')
         SHOW_VERDICT: bool = Field(
             default=False,
             description="Append the measured verdict to each model name.",
@@ -173,11 +215,22 @@ class Pipe:
     # -- hooks ----------------------------------------------------------
     async def pipes(self):
         model_ids, index = await self._snapshot()
+        try:
+            required = parse_require(self.valves.REQUIRE_CHECKS)
+        except ValueError as exc:
+            print(f"ModelLens: ignoring invalid REQUIRE_CHECKS (fail open): {exc}")
+            required = ()
+        if not index:
+            # The audit was unreachable, malformed or had no models. Fail open:
+            # show every advertised model, even when REQUIRE_CHECKS or
+            # HIDE_UNKNOWN would otherwise hide unmeasured ids.
+            return [{"id": model_id, "name": model_id} for model_id in model_ids]
         return pick_visible(
             model_ids, index,
             hide_unknown=self.valves.HIDE_UNKNOWN,
             only_reliable=self.valves.ONLY_RELIABLE,
             show_verdict=self.valves.SHOW_VERDICT,
+            require=required,
         )
 
     async def pipe(self, body: dict, __user__: Optional[dict] = None, __request__=None):

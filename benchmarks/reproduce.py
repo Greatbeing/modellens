@@ -41,17 +41,23 @@ def pct(a, b):
 
 
 def catalog_stats(audit):
-    models = audit.get("models") or []
+    entries = audit.get("models") or []
+    advertised = (audit.get("summary") or {}).get("advertised", len(entries))
+    models = [m for m in entries if m.get("verdict") != "non_chat"]
     total = len(models)
     alive = sum(1 for m in models if (m.get("ok") or 0) > 0)
     reliable = sum(1 for m in models if m.get("verdict") == "reliable")
     flaky = sum(1 for m in models if m.get("verdict") == "flaky")
     print("== catalogue reality ==")
     print(f"audit {audit.get('gateway')} @ {audit.get('generated_at')}")
-    print(f"advertised {total} | answered at least once {alive} ({pct(alive, total):.1f}%) | "
+    print(f"advertised {advertised} | audited {len(entries)} | non_chat {len(entries) - total}")
+    print(f"chat sample {total} | answered at least once {alive} ({pct(alive, total):.1f}%) | "
           f"never answered {total - alive} ({pct(total - alive, total):.1f}%)")
     print(f"reliable {reliable} | flaky {flaky} | low_evidence "
           f"{sum(1 for m in models if m.get('low_evidence'))}")
+    stream = Counter(m.get('stream_ok') for m in models if (m.get('ok') or 0) > 0)
+    print(f"among responders: stream succeeded at least once {stream[True]} | "
+          f"no stream success observed (tested) {stream[False]} | unknown {stream[None]}")
 
     # `audit["failures"]` counts every failed probe, including failures of
     # flaky models that also answered. For "why did these models never answer"
@@ -76,7 +82,7 @@ def catalog_stats(audit):
         g = mid.split("/", 1)[0] if "/" in mid else "(none)"
         a, t = groups.get(g, (0, 0))
         groups[g] = (a + (1 if (m.get("ok") or 0) > 0 else 0), t + 1)
-    print("\nupstreams by advertised count (alive / total):")
+    print("\nupstreams by chat sample size (alive / sampled):")
     for g, (a, t) in sorted(groups.items(), key=lambda kv: -kv[1][1])[:8]:
         print(f"  {g:<24} {a:>3} / {t:<3}  {pct(a, t):.0f}%")
     return models, total, alive

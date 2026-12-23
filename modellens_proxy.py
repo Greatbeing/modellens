@@ -49,7 +49,7 @@ MAX_BODY = 16 * 1024 * 1024      # chat bodies can carry images; still bounded
 MAX_RESPONSE = 64 * 1024 * 1024  # non-stream response cap
 
 # Routing-eligible verdicts. Everything else means "do not send a user here".
-ROUTABLE_VERDICTS = ("healthy", "mixed", "unreliable")
+ROUTABLE_VERDICTS = ml.ROUTABLE_VERDICTS
 
 AUTO_ALIASES = ("auto", "auto:fast", "auto:cheap", "auto:capable", "auto:balanced")
 PROFILES = ("fast", "cheap", "capable", "balanced")
@@ -88,7 +88,13 @@ class ProxyConfig:
         self.explore_top_k = max(1, int(raw.get("explore_top_k", 3)))
         self.explore_min_success = float(raw.get("explore_min_success", 85))
         self.sticky_ttl_s = float(raw.get("sticky_ttl_s", 1800))
-        self.allow_stale_fallback = bool(raw.get("allow_stale_fallback", False))
+        # strict_evidence is the opt-in trust mode: it supersedes
+        # allow_stale_fallback and permissive_caps (both stay off while it is
+        # on). It requires fresh, repeated chat evidence plus fresh measured
+        # stream/tools/json caps; stale evidence is never routed, not even via
+        # the explicit stale fallback.
+        self.allow_stale_fallback = ml._parse_bool(raw.get("allow_stale_fallback"))
+        self.strict_evidence = ml._parse_bool(raw.get("strict_evidence"))
         self.permissive_caps = bool(raw.get("permissive_caps", False))
         self.min_probe_rows = max(0, int(raw.get("min_probe_rows", 3)))
         self.deny = [str(p) for p in (raw.get("deny") or [])]
@@ -160,7 +166,7 @@ def resolve_caps(rows: list[dict], info: dict, overrides: dict) -> dict:
     caps = {
         "stream": _newest_known(rows, "stream_ok"),
         "tools": _newest_known(rows, "tools_ok"),
-        "json": None,
+        "json": _newest_known(rows, "json_ok"),
         "vision": info.get("vision"),
         "ctx": info.get("context_length"),
     }
@@ -223,6 +229,7 @@ class Table:
         self.degraded = degraded
         self.notes = notes
         self.skipped = skipped          # excluded before ordering, with reason
+        self.stale_fallback = []
 
     def ordered(self, profile: str) -> list[Cand]:
         return self._ordered.get(profile) or self._ordered.get("capable") or []
@@ -294,14 +301,16 @@ def build_table(ctx, cfg: ProxyConfig, discovery: Discovery,
     """Score every advertised model, then order it per profile. Off the request path."""
     now = time.time() if now is None else now
     ctx.store.refresh()
+    history = ctx.store.grouped_snapshot()
     candidates: list[Cand] = []
+    stale = []
     skipped: list[dict] = []
     for ep in ctx.endpoints:
         if not ep.enabled:
             continue
         for info in discovery.models(ep):
             mid = info["id"]
-            rows = ctx.store.for_model(ep.name, mid)
+            rows = history.get((ep.name, mid), [])
             stats = ml.score_model(rows, now=now)
             overrides = (getattr(ep, "capabilities", {}) or {}).get(mid, {})
             cand = Cand(
@@ -317,9 +326,34 @@ def build_table(ctx, cfg: ProxyConfig, discovery: Discovery,
                 proxy_rows=len([r for r in rows if r.get("source") == "proxy"]),
                 p95_ms=stats.get("p95_latency_ms"),
             )
-            if stats["verdict"] not in ROUTABLE_VERDICTS:
+            reason = ml.routing_exclusion(stats)
+            if cfg.strict_evidence:
+                # Fresh, repeated chat evidence is required, and each
+                # capability must have a fresh measurement (an explicit
+                # per-model override wins). Stale rows never enter the table,
+                # so the fallback list below stays empty under strict mode.
+                chat = ml.capability_evidence(rows)['chat']
+                if (stats["low_evidence"] or stats["success_age_hours"] is None
+                        or chat['last'] is not True or (ml._parse_ts(chat['at']) or 0) > now):
+                    reason = reason or "insufficient_evidence"
+                for cap in ("stream", "tools", "json"):
+                    if overrides.get(cap) is None:
+                        # Same evidence boundary as capability_evidence(): non-chat
+                        # rows and client-side rejections never prove a capability.
+                        measured = [r for r in rows
+                                    if r.get("error_type") != "non_chat"
+                                    and not ml.is_client_block(r)
+                                    and r.get(cap + "_ok") is not None]
+                        ts = ml._parse_ts(_newest_known(measured, "probed_at"))
+                        if ts is None or not 0 <= now - ts <= ml.STALE_AFTER_HOURS * 3600:
+                            cand.caps[cap] = None
+            elif cfg.allow_stale_fallback and cand.verdict == "stale" and cand.score > 0:
+                # Not fresh enough to be a candidate, but retained for the
+                # explicit no-fresh-candidate fallback in build_ladder().
+                stale.append(cand)
+            if reason:
                 skipped.append({"id": cand.id, "verdict": cand.verdict,
-                                "reason": f"verdict:{cand.verdict}"})
+                                "reason": reason})
                 continue
             candidates.append(cand)
 
@@ -341,7 +375,9 @@ def build_table(ctx, cfg: ProxyConfig, discovery: Discovery,
             # Nothing at all is not "degraded": there is simply no evidence yet.
             degraded[profile] = bool(candidates)
         notes[profile] = note
-    return Table(now, candidates, ordered, degraded, notes, skipped)
+    table = Table(now, candidates, ordered, degraded, notes, skipped)
+    table.stale_fallback = stale
+    return table
 
 
 # --------------------------------------------------------------------------
@@ -441,17 +477,24 @@ def gate_reason(cand: Cand, need: Need, cfg: ProxyConfig) -> str | None:
     if cand.verdict == "stale":
         # Staleness is not "broken", so it deserves its own reason and its own
         # opt-in (allow_stale_fallback) rather than being lumped with dead.
-        if not cfg.allow_stale_fallback:
+        # strict_evidence forbids stale routing even when the fallback is on.
+        if cfg.strict_evidence or not cfg.allow_stale_fallback:
             return "stale"
     elif cand.verdict not in ROUTABLE_VERDICTS:
         return f"verdict:{cand.verdict}"
     if need.stream and cand.caps.get("stream") is False:
         return "no_stream"
-    if need.tools and cand.caps.get("tools") is not True and not cfg.permissive_caps:
+    if cfg.strict_evidence and need.stream and cand.caps.get("stream") is not True:
+        return "stream_unverified"
+    permissive = cfg.permissive_caps and not cfg.strict_evidence
+    if need.tools and cand.caps.get("tools") is not True and not permissive:
+        # strict_evidence also turns permissive_caps off: an unverified
+        # capability is rejected even if the operator opted into permissive
+        # routing for the non-strict path.
         return "tools_unverified"
-    if need.json_mode and cand.caps.get("json") is not True and not cfg.permissive_caps:
+    if need.json_mode and cand.caps.get("json") is not True and not permissive:
         return "json_unverified"
-    if need.vision and cand.caps.get("vision") is not True and not cfg.permissive_caps:
+    if need.vision and cand.caps.get("vision") is not True and not permissive:
         return "vision_unverified"
     ctx = cand.caps.get("ctx")
     if need.ctx and isinstance(ctx, int) and ctx > 0 and need.ctx > ctx:
@@ -599,6 +642,19 @@ def build_ladder(table: Table, cfg: ProxyConfig, profile: str, need: Need,
             continue
         eligible.append(cand)
 
+    fallback = False
+    # Explicit stale fallback is for operators who accept aging evidence when
+    # no fresh candidate is eligible. It is only consulted when nothing fresh
+    # matched, and never under strict_evidence (which forbids stale routing).
+    if not eligible and cfg.allow_stale_fallback and not cfg.strict_evidence:
+        for cand in sorted(table.stale_fallback, key=lambda c: (-c.score, c.id)):
+            why = gate_reason(cand, need, cfg)
+            if why or breaker.is_open(cand.id, now):
+                skipped.append({"id": cand.id, "reason": why or "breaker_open"})
+            else:
+                eligible.append(cand)
+        fallback = bool(eligible)
+
     ladder: list[Cand] = []
     reason = "no_candidate" if not eligible else "best"
     if eligible:
@@ -616,9 +672,9 @@ def build_ladder(table: Table, cfg: ProxyConfig, profile: str, need: Need,
 
     return {
         "profile": profile,
-        "reason": reason,
-        "degraded": bool(table.degraded.get(profile)),
-        "note": table.notes.get(profile),
+        "reason": "stale_fallback" if fallback else reason,
+        "degraded": fallback or bool(table.degraded.get(profile)),
+        "note": "no eligible fresh candidate; using stale evidence" if fallback else table.notes.get(profile),
         "ladder": ladder[:cfg.max_attempts],
         "skipped": skipped,
         "eligible": len(eligible),
@@ -1027,7 +1083,8 @@ class Prober(threading.Thread):
                     for c in table.candidates]
             seen = {(e, m) for e, m, _, _ in pool}
             for s in table.skipped:
-                if s.get("verdict") in ("untested", "stale"):
+                if (s.get("verdict") in ("untested", "stale") or
+                        s.get("reason") in ("verdict:stale", "no_positive_score", "insufficient_evidence")):
                     ep_name, _, mid = s["id"].partition("/")
                     if (ep_name, mid) not in seen:
                         pool.append((ep_name, mid, 0, None))

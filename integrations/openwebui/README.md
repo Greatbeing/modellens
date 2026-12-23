@@ -43,23 +43,44 @@ models — the 141 that never answered were dropped.
 | `MODELLENS_AUDIT_URL` | published magpie audit | http(s) URL or a local audit path. **Empty lists every model** |
 | `HIDE_UNKNOWN` | `false` | Hide models the audit never saw |
 | `ONLY_RELIABLE` | `false` | Also hide `flaky` models (answered some probes only) |
-| `SHOW_VERDICT` | `false` | Append the verdict to the model name |
+| `REQUIRE_CHECKS` | *(empty)* | Comma-separated measured checks required: `chat`, `visible`, `exact`, `stream`, `complete`, `tools`, `json`. Unknown names print a warning and are ignored (fail open); models the audit never saw are hidden while a requirement is active |
+| `SHOW_VERDICT` | `false` | Append the verdict to the model name (verdicts `down`, `blocked` and `non_chat` are always hidden) |
 | `CACHE_TTL_S` | `900` | Seconds to cache the model list and the audit |
 | `REQUEST_TIMEOUT_S` | `600` | Per-completion timeout |
 
 ## The rule that matters: it fails open
 
 If the audit is unreachable, unparseable, or empty, **every model stays
-visible**. A model picker that empties itself because an external JSON file is
-down is worse than one that shows a dead model. This is tested
-(`tests/test_openwebui_pipe.py`, `FailOpenTest`).
+visible** — this overrides `REQUIRE_CHECKS` and `HIDE_UNKNOWN`, because with no
+audit every model would otherwise look unmeasured and disappear. A model picker
+that empties itself because an external JSON file is down is worse than one
+that shows a dead model. This is tested (`tests/test_openwebui_pipe.py`,
+`FailOpenTest`).
 
 Two consequences worth knowing:
 
 - **Unmeasured ≠ broken.** A model the audit has never seen is shown by default.
-  Set `HIDE_UNKNOWN` only when your audit covers the whole catalog.
+  Set `HIDE_UNKNOWN` only when your audit covers the whole catalog. While
+  `REQUIRE_CHECKS` is non-empty, unseen models are hidden too because they
+  cannot satisfy a requirement.
 - **`flaky` is not dropped by default.** A free-tier model that rate-limited
   once during a two-pass audit still works; `ONLY_RELIABLE` is the strict mode.
+
+## Requiring measured checks
+
+Set **⚙ Valves → `REQUIRE_CHECKS`** to a comma-separated list such as
+`stream,tools`. `chat` is always required as well. In a 0.3.0+ audit, a check
+passes only when `checks.<name>.last` is exactly `true`; any other value
+(including `null`, untested, or a missing entry) hides the model. Older audits
+without `checks` fall back to boolean/count fields (`ok`, `stream_ok`,
+`tools_ok`), which prove only that at least one pass was observed — not that
+the latest attempt passed. Re-audit with the current version before relying on
+`REQUIRE_CHECKS=stream` for production filtering.
+
+Invalid `REQUIRE_CHECKS` names are **not** silently treated as requirements:
+`pipes()` prints a warning and ignores the whole requirement, so the picker
+stays populated (fail open) rather than going blank from a typo. The function
+also still fails open if the audit URL is unreachable, unparseable, or empty.
 
 ## Verdicts
 

@@ -53,16 +53,22 @@ ModelLens 测量列表仅仅宣称的东西。八项能力，共用一份历史�
 
 ## 60 秒上手
 
+**离线体验：** 在源码根目录运行 `python benchmarks/reproduce.py`，无需联网、网关或密钥，重算已发布数字；或运行 `python modellens.py demo` 评估随包附带的审计快照（214 个模型至少回答过一次，其中只有 201 个至少通过一次流式检查；全部 359 个模型均为小样本）。`doctor`、`explain` 和 `diff` 可检查任何保存的 `modellens/audit@1` 快照，不访问网络或凭据。
+
+**检查自己的网关：** 替换示例地址，鉴权时预先设置环境变量 `GATEWAY_API_KEY`。第一段审计最多发出 3 次补全请求；第二段持续监控按需单独启动，会继续产生请求。
+
 ```bash
 pip install modellens-mcp
 
 cat > config.json <<'EOF'
-{"endpoints": [{"name": "gw", "base_url": "https://your-gateway/v1", "api_key": "sk-..."}]}
+{"endpoints": [{"name": "gw", "base_url": "https://your-gateway/v1", "api_key_env": "GATEWAY_API_KEY"}]}
 EOF
 
-# 每个模型一次真实补全（用 --limit/--passes 控制花费）
-modellens --config config.json --data history.json --once audit --endpoint gw --limit 50 --passes 2
+# 一轮，不追加流式检查
+modellens --config config.json --data history.json --once audit --endpoint gw --limit 3 --no-stream
+```
 
+```bash
 # 保持状态新鲜：存活模型每 4 小时探一次，从 Magpie 日志免费拿存活证据
 modellens-monitor --config config.json --data history.json --status status.json \
   --alive-interval 14400 --usage-log ~/.config/magpie/usage.jsonl
@@ -198,9 +204,9 @@ modellens-monitor --config config.json --data history.json --status status.json
 | 集成 | 做什么 | 状态 |
 |---|---|---|
 | **[Magpie](integrations/magpie/)** | ModelLens 的实测就来自 Magpie：monitor 把 Magpie 的 `usage.jsonl` 当作零 token 存活证据；社区插件 [`@magpie-community/tools-modellens`](https://github.com/magpie-community/plugins/tree/main/packages/modellens) 给 Agent 提供 `modellens_probe`（opt-in 的即时检查）和 `modellens_status`（读缓存状态，零 token；v0.2.0 审核中）。 | ready |
-| **[Open WebUI Pipe](integrations/openwebui/)** | 在 Open WebUI 里挡在网关前面，只列出审计实测存活的模型——一次线上运行里，356 个宣称的模型变成 215 个可见。失败时放行：审计读不到就显示全部，而不是清空选择器。 | ready |
-| **[LiteLLM](integrations/litellm/)** | 生成只包含应答过模型的 `model_list`。LiteLLM 对你配置的模型做健康检查；这个工具决定该配置哪些。 | ready |
-| **[New API](integrations/newapi/)** | 通过 New API 管理 API 做模型级健康审计：对每个渠道 × 它宣称的每个模型，调用 New API 自己的渠道测试端点。New API 的渠道健康只测每个渠道一个模型。`--apply-prune` 会把某渠道上失败的模型从它的模型列表移除（先写备份，可 `--restore` 撤销）；不加它则只读 + 输出 dry-run 候选。 | ready |
+| **[Open WebUI Pipe](integrations/openwebui/)** | 在 Open WebUI 里挡在网关前面，只列出审计实测存活的模型——一次线上运行里，356 个宣称的模型变成 215 个可见。`REQUIRE_CHECKS`（如 `stream,tools`）按实测检查过滤；无效值打印警告后忽略（fail open）。审计读不到时同样放行显示全部，而不是清空选择器。 | ready |
+| **[LiteLLM](integrations/litellm/)** | 生成只包含应答过模型的 `model_list`。`--require stream,tools` 按实测检查过滤。LiteLLM 对你配置的模型做健康检查；这个工具决定该配置哪些。 | ready |
+| **[New API](integrations/newapi/)** | 通过 New API 管理 API 做模型级健康审计：对每个渠道 × 它宣称的每个模型，调用 New API 自己的渠道测试端点。New API 的渠道健康只测每个渠道一个模型。`--apply-prune` 现在必须带 `--confirm-audit` 指向同网关、早 1 小时至 7 天的审计，只移除两次都确认的显式模型级失败；429、超时、5xx、泛化 404 或账户级故障只留待复查。先写备份；`--restore` 校验网关且频道未漂移。不加 `--apply-prune` 则只读 + 输出 dry-run 候选。 | ready |
 | **JSON API** | [`api/gateways.json`](https://greatbeing.github.io/modellens/api/gateways.json) 和 [`api/<gateway>.json`](https://greatbeing.github.io/modellens/api/magpie.json)——任何做模型路由的东西都能读 | live |
 | **Badge** | 给任意网关 README 用的实测健康徽章（见上） | live |
 | **MCP** | 通过 MCP 提供 `audit` / `report`，支持 `format=json` | live |
@@ -277,7 +283,20 @@ python3 modellens_proxy.py --config config.json --data history.json
 
 ## CLI
 
-`modellens.py` 同时是 CLI：`--once probe|ranking|recommend|report|audit`，可用 `--limit`、`--passes`、`--contains`、`--endpoint`、`--check-tools` 等参数。不带 `--once` 时，它通过 stdio 说 MCP。
+`modellens.py` 同时是 CLI：`--once probe|ranking|recommend|report|audit`，可用 `--limit`、`--passes`、`--contains`、`--endpoint`、`--check-tools`、`--check-json`、`--plan`、`--max-requests`、`--max-output-tokens`，以及 `recommend` 的 `--require`、`--min-samples`。不带 `--once` 时，它通过 stdio 说 MCP。
+
+**预算预检：** 给 `probe`/`audit` 加 `--plan` 只打印最坏情况下的请求数和输出 token 上限，不发出探测；`--max-requests`、`--max-output-tokens` 在计划超限时让运行在第一次补全前停止。输出 token 是按请求上限算的界，不是金额估算，因为价格未收集。这些预算只覆盖单次 CLI/MCP `probe`/`audit` 运行；常驻的 `modellens-monitor` 和代理后台探测由各自的 batch/间隔设置约束。
+
+**离线证据检查**只读保存的 `modellens/audit@1` 快照，不访问网络或凭据：
+
+```bash
+python modellens.py demo                                   # 随包快照，无需密钥
+python modellens.py doctor audit.json --require stream,tools --min-samples 5 --max-age-hours 6
+python modellens.py explain audit.json --model vendor/model --require stream
+python modellens.py diff before.json after.json --require stream --fail-on loss
+```
+
+每项检查的状态为 `pass`、`fail`、`thin`、`unknown` 或 `stale`；未知检查不会通过。新审计带逐项 `checks.<name>`（`tested`、`passed`、`last`、`at`），按最近一次结果及时间判断。旧审计只有布尔或计数字段：最多证明曾观察到一次通过，不能证明最近一次或具体时间，因此新鲜度只能以快照的 `generated_at` 为界。支持 `--json`；`demo`、`doctor` 可用 `--html NEW_FILE` 写独立报告（从不覆盖已有文件）；四个命令都支持 `--fail-on empty|excluded`（`diff` 用 `--fail-on loss|change`）在 CI 中触发退出码 1，输入无效退出码 2。超过六小时的快照在 JSON 中标为 `snapshot_stale`，文本输出会多一行警告：资格判断是历史结果，不代表当前仍然健康。
 
 完整列表：[docs/cli.md](docs/cli.md)。
 
@@ -295,7 +314,7 @@ python3 modellens_proxy.py --config config.json --data history.json
 
 ## 状态与路线图
 
-今天已经可用：发现、探测（流式/TTFT、工具调用）、按证据评分、排名、推荐、Markdown 和 JSON 报告、MCP stdio、CLI、路由代理，以及 `modellens-monitor`（自适应节奏、结构性失败退避、目录变化检测、来自 Magpie 使用日志的被动证据），外加 Open WebUI、LiteLLM 和 New API 集成。已发布的审计、公开 JSON API 和 shields 徽章在 [greatbeing.github.io/modellens](https://greatbeing.github.io/modellens/)。
+今天已经可用：发现、探测（流式/TTFT、工具调用、JSON）、按证据评分、排名、可选必需检查的推荐、Markdown 和 JSON 报告、MCP stdio、CLI、路由代理（可选严格证据与显式 stale 回退）、`modellens-monitor`（自适应节奏、结构性失败退避、目录变化检测、来自 Magpie 使用日志的被动证据）、离线 `demo`/`doctor`/`explain`/`diff`、预算预检，以及 Open WebUI、LiteLLM 和 New API 集成。已发布的审计、公开 JSON API 和 shields 徽章在 [greatbeing.github.io/modellens](https://greatbeing.github.io/modellens/)。
 
 路线图：更多公共网关审计（需要密钥）、HuggingFace 数据集发布、更丰富的 New API 治理、覆盖更多网关。目前只支持 OpenAI 兼容的 `/v1/models`；Anthropic 和 Gemini 传输尚未实现。
 
@@ -317,7 +336,10 @@ MIT。用吧，发布它，fork 它。
 
 - **探测要花 token。** 每次探测都是真实补全。`limit` 设得合理点，别每分钟探一百个模型。
 - **一次探测是弱证据。** 多次探测之后得分才有意义；报告会写 `n=1`，让你看到样本量。
-- **推荐的新鲜度只到上次探测为止。** 最近 6 小时没探过的模型会被标为 `stale`，永不推荐——在免费档，早上还健康的模型中午就可能被配额卡住。排名表显示每个模型上次探测是多久前；失败结论（`dead` / `quota_blocked` / `unreliable`）即使过期也会保留，因为它们说的是上次探测看到的情况。
+- **推荐看最近一次成功。** 已知最近成功距今超过 6 小时，即使刚刚探测失败，也会退出推荐。只有无时间戳成功记录的旧历史仍可参与，成功时间显示为未知。排名表保留最近尝试时间和失败诊断。
+- **能力证据不能由普通聊天推断。** 新审计逐项记录 `visible`、`exact`、`stream`、`complete`、`tools`、`json` 的 `last`、计数和 `probed_at`。旧审计里的 `stream_ok: true` / `tools_ok: true` 只表示曾观察到至少一次通过，不代表最近一次通过。未知、无时间戳、未来时间或过期的检查不会通过必需项。`recommend --require` 与代理可选的 `strict_evidence` 模式要求新鲜实测证据；它们宁可返回“没有已验证候选”，也不退回仅聊天成功的模型。非聊天响应和客户端侧拦截不计入能力证据；如果某个模型的每次尝试都被探测客户端拦截（例如 Cloudflare 1010），审计结论是 `blocked` 而不是 `down`，集成会跳过它，而不会把它当成已损坏模型。
+- **路由默认不假设证据仍然新鲜。** 超过 6 小时的证据不参与路由。显式设置 `allow_stale_fallback: true` 时，只有没有任何新鲜候选合格才会使用 stale 候选，并标记 `stale_fallback`；`strict_evidence: true` 会禁用该回退和 `permissive_caps`（未验证能力），同时要求新鲜、重复的聊天证据和新鲜实测能力。
+- **预算是上界，不是账单。** `--plan` 与 `--max-requests` / `--max-output-tokens` 在任何请求发出前按请求的补全次数与输出 token 上限计算最坏情况，不知道价格。它们只覆盖单次 CLI/MCP `probe`/`audit` 运行，不约束 `modellens-monitor` 或代理后台探测（那些由各自的 batch/间隔限制控制）。代理的 `budget.max_cost_usd` 使用端点公布的价格，未公布价格时默认超出预算，除非开启 `allow_unpriced`。两者都不能替代供应商侧的消费限额。
 - **延迟取决于你。** 测量里包含你的网络，不只是供应商。在 Agent 所在的地方跑它。
 - **`fast` 保留 ≥90% 的成功率门槛。** 没有达标者时它会直说，而不是给你一个不稳的“快”模型。
 - **`cheap` 对价格是诚实的。** 它优先端点宣称输入/输出为 $0 的模型；没有公布价格时，就退回到可靠性、再是延迟，并明确说明——真实每 token 成本并未收集。

@@ -46,7 +46,7 @@ from statistics import median
 
 PROTOCOL_VERSION = "2024-11-05"
 SERVER_NAME = "modellens"
-SERVER_VERSION = "0.2.22"
+SERVER_VERSION = "0.3.0"
 
 # Every request ModelLens makes carries this. Magpie derives its usage-log
 # `agent` field from the User-Agent (or, with none, from the executable name),
@@ -59,6 +59,11 @@ CLIENT_USER_AGENT = f"modellens/{SERVER_VERSION}"
 # to run often. A probe is a real request, so it costs a few tokens.
 PROBE_PROMPT = "Reply with exactly: OK"
 PROBE_MAX_TOKENS = 512
+# Every probe request's output cap lives here so request_plan() reserves the
+# same numbers probe_model()/probe_tools()/probe_json() actually send.
+STREAM_PROBE_MAX_TOKENS = 32
+JSON_PROBE_MAX_TOKENS = 64
+TOOLS_PROBE_MAX_TOKENS = 256
 PROBE_TIMEOUT = 90
 
 # A gateway backed by Cloudflare can reject the *probe client* with HTTP 403
@@ -77,7 +82,9 @@ CLIENT_BLOCK_MARKERS = (
 
 def is_client_block(row: dict) -> bool:
     """True when the gateway rejected our probe client, not the model."""
-    if int(row.get("status") or 0) != 403:
+    if row.get("error_type") == "client_blocked":
+        return True
+    if row.get("status") not in (403, "403"):
         return False
     text = str(row.get("error") or "").lower()
     return any(marker in text for marker in CLIENT_BLOCK_MARKERS)
@@ -496,6 +503,45 @@ def _clamp_int(val, default: int, lo: int, hi: int) -> int:
     return max(lo, min(hi, n))
 
 
+def _required_checks(value) -> set[str]:
+    """Parse `require`: comma-separated text or a list of check names."""
+    if value is None:
+        return set()
+    if isinstance(value, str):
+        raw = value.split(",")
+    elif isinstance(value, (list, tuple, set)):
+        raw = []
+        for item in value:
+            if not isinstance(item, str):
+                raise ValueError("require must list check names as strings")
+            raw.extend(item.split(","))
+    else:
+        raise ValueError("require must be comma-separated check names")
+    names = {part.strip().lower() for part in raw if part.strip()}
+    unknown = names - set(CHECKS)
+    if unknown:
+        raise ValueError("unknown check(s): " + ", ".join(sorted(unknown))
+                         + " (use " + ", ".join(CHECKS) + ")")
+    return names
+
+
+def _min_samples(value) -> int:
+    """Positive integer sample floor; accepts an int or an ASCII digit string."""
+    if value is None or value == "":
+        return 1
+    if isinstance(value, bool):
+        raise ValueError("min_samples must be a positive integer")
+    if isinstance(value, int):
+        n = value
+    elif isinstance(value, str) and value.strip().isascii() and value.strip().isdigit():
+        n = int(value.strip())
+    else:
+        raise ValueError("min_samples must be a positive integer")
+    if n < 1:
+        raise ValueError("min_samples must be a positive integer")
+    return n
+
+
 def _is_valid_chat_response(body) -> tuple[bool, str]:
     """Strictly validate an OpenAI-compatible chat response.
 
@@ -513,10 +559,14 @@ def _is_valid_chat_response(body) -> tuple[bool, str]:
     choices = body.get("choices")
     if not isinstance(choices, list) or not choices:
         return False, "empty_choices"
-    first = choices[0] or {}
+    first = choices[0]
+    if not isinstance(first, dict):
+        return False, "invalid_choice"
     if first.get("finish_reason") == "error":
         return False, "finish_error"
     msg = first.get("message") or {}
+    if not isinstance(msg, dict):
+        return False, "invalid_message"
     has_payload = bool(
         (isinstance(msg.get("content"), str) and msg["content"].strip())
         or (isinstance(msg.get("reasoning_content"), str) and msg["reasoning_content"].strip())
@@ -551,7 +601,7 @@ def _open_stream(ep: Endpoint, model: str):
     """
     payload = {"model": model,
                "messages": [{"role": "user", "content": PROBE_PROMPT}],
-               "max_tokens": 32,
+               "max_tokens": STREAM_PROBE_MAX_TOKENS,
                "stream": True}
     req = urllib.request.Request(
         ep.chat_url, data=json.dumps(payload).encode("utf-8"),
@@ -578,8 +628,9 @@ def _probe_stream_sse(ep: Endpoint, model: str) -> dict:
     """Streaming probe: validate SSE blocks, measure TTFT and total latency.
 
     stream_ok means HTTP 200 AND at least one delta chunk carrying real output
-    AND no error block inside the stream. Reading stops after a few valid token
-    chunks — enough to prove the stream works without burning more tokens.
+    AND no error block inside the stream. The stream probe caps output at
+    STREAM_PROBE_MAX_TOKENS and reads to its end so a trailing error or abort is
+    not mistaken for success; `complete` records a proper finish_reason/[DONE].
     """
     out = {"ok": False, "status": 0, "ttft_ms": None, "latency_ms": None, "error": None}
     status, resp, open_ms, err = _open_stream(ep, model)
@@ -594,6 +645,7 @@ def _probe_stream_sse(ep: Endpoint, model: str) -> dict:
     t0 = time.monotonic()
     ttft_ms = None
     chunks = 0
+    completed = False
     timed_out = False
     try:
         for raw_line in resp:
@@ -607,6 +659,7 @@ def _probe_stream_sse(ep: Endpoint, model: str) -> dict:
                 continue
             data_str = line[5:].strip()
             if data_str == "[DONE]":
+                completed = True
                 break
             try:
                 ev = json.loads(data_str)
@@ -618,6 +671,13 @@ def _probe_stream_sse(ep: Endpoint, model: str) -> dict:
                                 or "stream error")[:200]
                 break
             choices = ev.get("choices") if isinstance(ev, dict) else None
+            if isinstance(choices, list) and choices and isinstance(choices[0], dict):
+                finish = choices[0].get("finish_reason")
+                if finish in ("error", "content_filter"):
+                    out["error"] = f"stream ended with {finish}"
+                    break
+                if finish in ("stop", "length", "tool_calls", "function_call"):
+                    completed = True
             delta = (choices[0].get("delta")
                      if isinstance(choices, list) and choices
                      and isinstance(choices[0], dict) else None) or {}
@@ -633,14 +693,13 @@ def _probe_stream_sse(ep: Endpoint, model: str) -> dict:
                     # headers then reported TTFT as ~0ms.
                     ttft_ms = open_ms + (time.monotonic() - t0) * 1000.0
                 chunks += 1
-                if chunks >= 4:  # a few valid tokens prove the stream is healthy
-                    break
         out["latency_ms"] = round(open_ms + (time.monotonic() - t0) * 1000.0, 1)
-        if chunks > 0:
+        if chunks > 0 and not timed_out and not out["error"]:
             out["ok"] = True
+            out["complete"] = completed
             out["ttft_ms"] = round(ttft_ms, 1)
         elif timed_out:
-            out["error"] = f"stream stalled past {PROBE_SSE_DEADLINE_S}s without a token"
+            out["error"] = f"stream stalled past {PROBE_SSE_DEADLINE_S}s"
         elif not out["error"]:
             out["error"] = "no token chunk received (gateway may not stream)"
     except Exception as exc:
@@ -697,6 +756,8 @@ def probe_model(ep: Endpoint, model: str, check_stream: bool = True) -> dict:
         out["type"] = "chat"  # proven by a real completion, not guessed
         msg = body["choices"][0].get("message") or {}
         content = msg.get("content")
+        out["visible_ok"] = isinstance(content, str) and bool(content.strip())
+        out["exact_ok"] = isinstance(content, str) and content.strip() == "OK"
         out["reply"] = (content or "")[:80] if isinstance(content, str) else None
     else:
         text, etype = _failure_message(status, body, reason)
@@ -714,6 +775,7 @@ def probe_model(ep: Endpoint, model: str, check_stream: bool = True) -> dict:
     if check_stream and out["ok"]:
         sres = _probe_stream_sse(ep, model)
         out["stream_ok"] = sres["ok"]
+        out["complete_ok"] = sres.get("complete") if sres["ok"] else False
         out["ttft_ms"] = sres["ttft_ms"]
         if not sres["ok"]:
             out["stream_error"] = sres["error"]
@@ -739,7 +801,7 @@ def probe_tools(ep: Endpoint, model: str) -> bool | None:
         {"model": model,
          "messages": [{"role": "user", "content": "Call modellens_ping."}],
          "tools": [tool],
-         "max_tokens": 256,
+         "max_tokens": TOOLS_PROBE_MAX_TOKENS,
          "stream": False},
         timeout=PROBE_TIMEOUT,
         headers=ep.headers(),
@@ -751,7 +813,31 @@ def probe_tools(ep: Endpoint, model: str) -> bool | None:
         return None
     msg = body["choices"][0].get("message") or {}
     calls = msg.get("tool_calls") or []
-    return any(c.get("function", {}).get("name") == "modellens_ping" for c in calls)
+    if not isinstance(calls, list) or len(calls) != 1 or not isinstance(calls[0], dict):
+        return False
+    fn = calls[0].get("function")
+    if not isinstance(fn, dict) or fn.get("name") != "modellens_ping":
+        return False
+    try:
+        return isinstance(fn.get("arguments"), str) and json.loads(fn["arguments"]) == {}
+    except ValueError:
+        return False
+
+
+def probe_json(ep: Endpoint, model: str) -> bool | None:
+    status, body, _ = _post(ep.chat_url, {
+        "model": model, "stream": False, "max_tokens": JSON_PROBE_MAX_TOKENS,
+        "response_format": {"type": "json_object"},
+        "messages": [{"role": "user", "content": 'Return exactly this JSON object: {"ping":"pong"}'}],
+    }, timeout=PROBE_TIMEOUT, headers=ep.headers())
+    if status != 200:
+        return None
+    if not _is_valid_chat_response(body)[0]:
+        return False
+    try:
+        return json.loads(body["choices"][0]["message"].get("content")) == {"ping": "pong"}
+    except (TypeError, ValueError):
+        return False
 
 
 # --------------------------------------------------------------------------
@@ -795,8 +881,8 @@ class Store:
                 return fh.read()
         except FileNotFoundError:
             return None
-        except OSError:
-            return None
+        # Other read errors must propagate: treating a busy file as missing
+        # would allow the next save to replace another writer's history.
 
     def _load_from(self, raw: bytes | None) -> None:
         if not raw:
@@ -845,9 +931,8 @@ class Store:
         os.makedirs(os.path.dirname(os.path.abspath(lock_path)), exist_ok=True)
         fh = open(lock_path, "a+b")
         try:
-            if fh.tell() == 0:          # msvcrt needs a byte to lock
-                fh.write(b"\0")
-                fh.flush()
+            # Windows byte-range locks can extend beyond EOF. Writing an
+            # initial byte here would itself race another process's lock.
             fh.seek(0)
             if os.name == "nt":
                 import msvcrt
@@ -994,6 +1079,15 @@ class Store:
         if len(kept) != len(self.rows):
             self.rows = [r for i, r in enumerate(self.rows) if i in kept]
 
+    def grouped_snapshot(self):
+        """One consistent O(history) pass per ranking/table, not one per model."""
+        with self._lock:
+            rows = list(self.rows)
+        grouped = {}
+        for r in rows:
+            grouped.setdefault((r.get('endpoint'), r.get('model')), []).append(r)
+        return grouped
+
     def for_model(self, endpoint: str, model: str) -> list[dict]:
         with self._lock:               # snapshot: callers must not mutate state
             return [r for r in self.rows
@@ -1035,6 +1129,7 @@ def _format_age(age_hours: float | None) -> str:
 
 
 def score_model(rows: list[dict], now: float | None = None) -> dict:
+    rows = [r for r in rows if r.get("error_type") != "non_chat" and not is_client_block(r)]
     if now is None:
         now = time.time()
     attempts = len(rows)
@@ -1052,11 +1147,17 @@ def score_model(rows: list[dict], now: float | None = None) -> dict:
 
     # Freshness of the evidence: the newest probe in these rows. Raw seconds —
     # do NOT round first, or _format_age can only ever show 6-minute steps.
-    last_ts = None
+    last_ts = last_ok_ts = None
     for r in rows:
         ts = _parse_ts(r.get("probed_at"))
         if ts is not None and (last_ts is None or ts > last_ts):
             last_ts = ts
+        if r.get("ok") and ts is not None and (last_ok_ts is None or ts > last_ok_ts):
+            last_ok_ts = ts
+    # A failed attempt cannot refresh an earlier success. Legacy times may be unknown.
+    success_age = max(0.0, now - last_ok_ts) / 3600 if last_ok_ts is not None else None
+    last_success = (time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(last_ok_ts))
+                    if last_ok_ts is not None else None)
     age_hours = (max(0.0, now - last_ts) / 3600.0
                  if last_ts is not None else None)
     last_probed_at = (time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(last_ts))
@@ -1080,7 +1181,7 @@ def score_model(rows: list[dict], now: float | None = None) -> dict:
         verdict = "mixed"
 
     if (attempts and success_rate > 0 and verdict in ("healthy", "mixed")
-            and age_hours is not None and age_hours > STALE_AFTER_HOURS):
+            and success_age is not None and success_age > STALE_AFTER_HOURS):
         # Old evidence is not bad evidence — it is no evidence about *now*.
         # Failure verdicts (dead/quota_blocked/auth_error/unreliable/failing)
         # are kept: they say what the last probe found, and the age column
@@ -1098,6 +1199,7 @@ def score_model(rows: list[dict], now: float | None = None) -> dict:
             "median_latency_ms": None, "p95_latency_ms": None,
             "score": 0.0, "verdict": verdict,
             "last_probed_at": last_probed_at, "age_hours": age_hours,
+            "last_success_at": last_success, "success_age_hours": success_age,
         }
 
     # Unknown latency (ok rows with no latency recorded) earns no latency
@@ -1128,6 +1230,7 @@ def score_model(rows: list[dict], now: float | None = None) -> dict:
         "score": round(score, 1),
         "verdict": verdict,
         "last_probed_at": last_probed_at,
+        "last_success_at": last_success, "success_age_hours": success_age,
         "age_hours": age_hours,
     }
 
@@ -1151,8 +1254,9 @@ def build_ranking(store: Store, endpoints: list[Endpoint], now: float | None = N
                 "pricing": info["pricing"],
             }
     out = []
+    history = store.grouped_snapshot()
     for key, info in models.items():
-        stats = score_model(store.for_model(info["endpoint"], info["model"]), now=now)
+        stats = score_model(history.get(key, []), now=now)
         out.append({**info, **stats})
     out.sort(key=lambda r: (-r["score"], r["id"]))
     return out
@@ -1162,7 +1266,7 @@ PROFILE_HINTS = {
     "fast": f"lowest median latency among models with success rate >= {FAST_MIN_SUCCESS:.0f}%",
     "cheap": "zero-priced models when the endpoint advertises pricing; otherwise "
              "reliability then latency (true per-token cost is not collected)",
-    "capable": "highest quality score, then lowest latency",
+    "capable": "highest operational score (success, speed, stability), then lowest latency",
 }
 
 
@@ -1171,12 +1275,23 @@ def _zero_priced(row: dict) -> bool:
     return p.get("input") == 0 and p.get("output") == 0
 
 
+ROUTABLE_VERDICTS = ("healthy", "mixed", "unreliable")
+
+
+def routing_exclusion(row: dict) -> str | None:
+    verdict = row.get("verdict")
+    if verdict not in ROUTABLE_VERDICTS:
+        return f"verdict:{verdict}"
+    if row.get("score", 0) <= 0:
+        return "no_positive_score"
+    age = row.get("success_age_hours")
+    if age is not None and age > STALE_AFTER_HOURS:
+        return "verdict:stale"
+    return None
+
+
 def usable_for_routing(ranking: list[dict]) -> list[dict]:
-    """Rows that may be routed to at all: some success, no failure verdict."""
-    return [r for r in ranking
-            if r.get("score", 0) > 0
-            and r.get("verdict") not in ("dead", "quota_blocked", "auth_error",
-                                         "failing", "stale", "untested")]
+    return [r for r in ranking if routing_exclusion(r) is None]
 
 
 def order_for_profile(rows: list[dict], profile: str) -> tuple[list[dict], str | None]:
@@ -1213,10 +1328,10 @@ def recommend(ranking: list[dict], profile: str) -> dict:
     criteria = PROFILE_HINTS.get(profile, PROFILE_HINTS["capable"])
     usable = usable_for_routing(ranking)
     if not usable:
-        if any(r.get("verdict") == "stale" for r in ranking):
+        if any(routing_exclusion(r) == "verdict:stale" for r in ranking):
             return {"profile": profile, "criteria": criteria, "picks": [],
                     "note": f"all models with a passing score are stale "
-                            f"(not probed in the last {STALE_AFTER_HOURS:.0f}h) — "
+                            f"(no success in the last {STALE_AFTER_HOURS:.0f}h) — "
                             f"probe again for a fresh recommendation"}
         return {"profile": profile, "criteria": criteria, "picks": [],
                 "note": "no model has a passing score yet"}
@@ -1233,7 +1348,9 @@ def recommend(ranking: list[dict], profile: str) -> dict:
             {"rank": i + 1, "id": r["id"], "score": r["score"],
              "median_latency_ms": r["median_latency_ms"],
              "success_rate": r["success_rate"], "verdict": r["verdict"],
-             "attempts": r["attempts"], "age_hours": r.get("age_hours")}
+             "attempts": r["attempts"], "age_hours": r.get("age_hours"),
+             "success_age_hours": r.get("success_age_hours"),
+             "low_evidence": r.get("low_evidence", r["attempts"] < MIN_EVIDENCE)}
             for i, r in enumerate(ordered[:5])
         ],
     }
@@ -1409,6 +1526,50 @@ def _probe_one(ep: Endpoint, model: str, check_tools: bool, check_stream: bool =
     return row
 
 
+class BudgetError(ValueError):
+    pass
+
+
+def request_plan(args, count, passes, stream, tools):
+    """Reserve complete passes before starting any worker, even on timeout."""
+    attempts = count * passes
+    checks = {"chat": PROBE_MAX_TOKENS,
+              "stream": STREAM_PROBE_MAX_TOKENS if stream else 0,
+              "tools": TOOLS_PROBE_MAX_TOKENS if tools else 0,
+              "json": JSON_PROBE_MAX_TOKENS if _parse_bool(args.get("check_json")) else 0}
+    requests = {k: attempts if v else 0 for k, v in checks.items()}
+    totals = {"max_requests": sum(requests.values()),
+              "max_output_tokens": attempts * sum(checks.values())}
+    limits = {}
+    for key in totals:
+        if key in args:
+            value = args[key]
+            if type(value) not in (str, int) or not str(value).isascii() or not str(value).isdigit():
+                raise BudgetError(f"{key} must be a non-negative integer")
+            limits[key] = int(value)
+    exceeded = [k for k in limits if totals[k] > limits[k]]
+    return {"schema": "modellens/plan@1", "models": count, "passes": passes,
+            "calls": requests, **totals, "limits": limits, "exceeded": exceeded,
+            "cost_usd": None, "allowed": not exceeded}
+
+
+def plan_or_stop(args, plan):
+    if "plan" in args and str(args["plan"]).strip().lower() not in ("true", "false", "1", "0"):
+        raise BudgetError("plan must be true or false")
+    if _parse_bool(args.get("plan")):
+        return json.dumps(plan, indent=2)
+    if not plan["allowed"]:
+        raise BudgetError("No completions sent. Budget exceeded: " + ", ".join(
+            f"{k} needs {plan[k]}, limit {plan['limits'][k]}" for k in plan["exceeded"]))
+
+
+def checked_probe(ep, model, tools, stream, check_json):
+    row = _probe_one(ep, model, tools, stream)
+    if check_json and row.get("ok"):
+        row["json_ok"] = probe_json(ep, model)
+    return row
+
+
 def tool_probe(ctx: Context, args: dict) -> str:
     endpoint = (args.get("endpoint") or "").strip()
     model = (args.get("model") or "").strip()
@@ -1434,13 +1595,19 @@ def tool_probe(ctx: Context, args: dict) -> str:
     if not targets:
         return "No models matched. Check endpoint name / model / contains."
 
+    preview = plan_or_stop(args, request_plan(args, len(targets), 1, check_stream, check_tools))
+    if preview:
+        return preview
+
+    def run(target):
+        return checked_probe(*target, check_tools, check_stream, _parse_bool(args.get("check_json")))
+
     if workers > 1:
         from concurrent.futures import ThreadPoolExecutor
         with ThreadPoolExecutor(max_workers=workers) as ex:
-            results = list(ex.map(
-                lambda t: _probe_one(t[0], t[1], check_tools, check_stream), targets))
+            results = list(ex.map(run, targets))
     else:
-        results = [_probe_one(ep, m, check_tools, check_stream) for ep, m in targets]
+        results = [run(t) for t in targets]
 
     # One atomic append: merge what other processes wrote meanwhile, add these
     # rows, and persist. add()+save() as two calls would leave a window where a
@@ -1459,6 +1626,8 @@ def tool_probe(ctx: Context, args: dict) -> str:
                 line += f" ttft={r['ttft_ms']:.0f}ms"
         if r.get("tools_ok") is not None:
             line += f" tools={'yes' if r['tools_ok'] else 'no'}"
+        if _parse_bool(args.get("check_json")):
+            line += " json=" + {True: "yes", False: "no", None: "unknown"}[r.get("json_ok")]
         lines.append(line)
     return "\n".join(lines)
 
@@ -1490,23 +1659,47 @@ def tool_ranking(ctx: Context, args: dict) -> str:
         lines.append(f"({len(untested)} more untested — pass all=true to list them)")
     stale = [r for r in ranking if r["verdict"] == "stale"]
     if stale:
-        lines.append(f"({len(stale)} stale — not probed in the last "
+        lines.append(f"({len(stale)} stale — no success in the last "
                      f"{STALE_AFTER_HOURS:.0f}h, never recommended)")
     return "\n".join(lines)
 
 
 def tool_recommend(ctx: Context, args: dict) -> str:
-    ranking = build_ranking(ctx.store, ctx.endpoints)
+    now = time.time()
+    ranking = build_ranking(ctx.store, ctx.endpoints, now=now)
+    required = _required_checks(args.get('require'))
+    minimum = _min_samples(args.get('min_samples', 1))
+    if required or minimum > 1:
+        history = ctx.store.grouped_snapshot()
+        def matches(row):
+            checks = capability_evidence(history.get((row['endpoint'], row['model']), []))
+            for name in required | {'chat'}:
+                item = checks[name]
+                ts = _parse_ts(item['at'])
+                if (item['tested'] < minimum or item['last'] is not True or ts is None
+                        or not 0 <= now - ts <= STALE_AFTER_HOURS * 3600):
+                    return False
+            return True
+        ranking = [r for r in ranking if matches(r)]
+        if not ranking:
+            return 'No verified candidate: check required capabilities, freshness and sample count.'
     res = recommend(ranking, args.get("profile") or "capable")
     if not res["picks"]:
         return res["note"]
-    lines = [f"Profile: {res['profile']}  ({res['criteria']})", ""]
+    header = f"Profile: {res['profile']}  ({res['criteria']})"
+    if required or minimum > 1:
+        header += (f"  [verified: {', '.join(sorted(required | {'chat'}))}; "
+                   f"min samples {minimum}; latest pass fresh]")
+    lines = [header, ""]
     for p in res["picks"]:
         med = f"{p['median_latency_ms']:.0f}ms" if p["median_latency_ms"] is not None else "-"
         age = _format_age(p.get("age_hours"))
+        success_age = p.get("success_age_hours")
+        last_ok = _format_age(success_age) + " ago" if success_age is not None else "unknown"
+        warning = ", low_evidence" if p["low_evidence"] else ""
         lines.append(f"{p['rank']}. {p['id']} — score {p['score']}, "
                      f"success {p['success_rate']}%, median {med}, {p['verdict']} "
-                     f"(n={p['attempts']}, probed {age} ago)")
+                     f"(n={p['attempts']}{warning}, probed {age} ago, last success {last_ok})")
     if res.get("note"):
         lines += ["", res["note"]]
     return "\n".join(lines)
@@ -1634,6 +1827,21 @@ def _num(v) -> bool:
     return isinstance(v, (int, float)) and not isinstance(v, bool)
 
 
+CHECKS = ("chat", "visible", "exact", "stream", "complete", "tools", "json")
+
+
+def capability_evidence(rows):
+    evidence = {}
+    for name in CHECKS:
+        field = "ok" if name == "chat" else name + "_ok"
+        known = [r for r in rows if isinstance(r.get(field), bool)
+                 and r.get("error_type") != "non_chat" and not is_client_block(r)]
+        latest = max(reversed(known), key=lambda r: _parse_ts(r.get("probed_at")) or 0, default={})
+        evidence[name] = {"tested": len(known), "passed": sum(r[field] for r in known),
+                          "last": latest.get(field), "at": latest.get("probed_at")}
+    return evidence
+
+
 def _audit_models(rows: list[dict]) -> list[dict]:
     """Fold probe rows (one or many per model) into one record per model."""
     by_model: dict[str, list[dict]] = {}
@@ -1642,10 +1850,16 @@ def _audit_models(rows: list[dict]) -> list[dict]:
     out = []
     for model, rs in by_model.items():
         n = len(rs)
-        oks = [r for r in rs if r.get("ok")]
+        # A client-side rejection (for example Cloudflare 1010) says nothing
+        # about the model. Keep the raw row count, but fold success and failure
+        # from actual chat attempts only; blocked-only models get no verdict.
+        chat_rows = [r for r in rs
+                     if r.get("error_type") != "non_chat" and not is_client_block(r)]
+        chat_n = len(chat_rows)
+        oks = [r for r in chat_rows if r.get("ok")]
         k = len(oks)
         fails: dict[str, int] = {}
-        for r in rs:
+        for r in chat_rows:
             if not r.get("ok"):
                 c = _failure_class(r)
                 fails[c] = fails.get(c, 0) + 1
@@ -1655,9 +1869,10 @@ def _audit_models(rows: list[dict]) -> list[dict]:
         types = [r.get("type") for r in rs if r.get("type") in MODEL_TYPES]
         kind = ("chat" if k else
                 next((t for t in types if t in NON_CHAT_TYPES), None)
-                or (types[0] if types else "unknown"))
+                or ("unknown" if chat_n == 0 else (types[0] if types else "unknown")))
         out.append({
-            "model": model, "n": n, "ok": k, "type": kind,
+            "model": model, "n": n, "chat_n": chat_n, "ok": k, "type": kind,
+            "checks": capability_evidence(rs),
             "lats": [r["latency_ms"] for r in oks if _num(r.get("latency_ms"))],
             "ttfts": [r["ttft_ms"] for r in oks if _num(r.get("ttft_ms"))],
             "stream_ok": sum(1 for r in stream_known if r["stream_ok"]),
@@ -1665,9 +1880,28 @@ def _audit_models(rows: list[dict]) -> list[dict]:
             "tools_ok": sum(1 for r in tools_known if r["tools_ok"]),
             "tools_n": len(tools_known),
             "fail": main_fail,
-            "lower": wilson_lower(k, n) * 100.0,
+            "lower": wilson_lower(k, chat_n) * 100.0,
         })
     return out
+
+
+def _audit_groups(models: list[dict]) -> dict:
+    """Partition folded audit rows without counting client blocks as failures."""
+    non_chat = [m for m in models if m["type"] in NON_CHAT_TYPES and m["ok"] == 0]
+    chat = [m for m in models if m not in non_chat]
+    evaluated = [m for m in chat if m["checks"]["chat"]["tested"] > 0]
+    blocked = [m for m in chat if m["checks"]["chat"]["tested"] == 0]
+    return {
+        "non_chat": non_chat,
+        "evaluated": evaluated,
+        "blocked": blocked,
+        "working": [m for m in evaluated if m["ok"] > 0],
+        "reliable": [m for m in evaluated
+                     if m["ok"] > 0 and m["ok"] == m["checks"]["chat"]["tested"]],
+        "flaky": [m for m in evaluated
+                  if 0 < m["ok"] < m["checks"]["chat"]["tested"]],
+        "down": [m for m in evaluated if m["ok"] == 0],
+    }
 
 
 def build_audit(endpoint: str, advertised: int, rows: list[dict],
@@ -1684,14 +1918,12 @@ def build_audit(endpoint: str, advertised: int, rows: list[dict],
     if generated_at is None:
         generated_at = time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime())
     models = _audit_models(rows)
-    non_chat = [m for m in models if m["type"] in NON_CHAT_TYPES and m["ok"] == 0]
-    probed_models = [m for m in models if m not in non_chat]
+    groups = _audit_groups(models)
+    non_chat, probed_models, blocked = groups["non_chat"], groups["evaluated"], groups["blocked"]
     probed = len(probed_models)
-    passes = max((m["n"] for m in probed_models), default=0)
-    working = [m for m in probed_models if m["ok"] > 0]
-    reliable = [m for m in probed_models if m["ok"] == m["n"]]
-    flaky = [m for m in probed_models if 0 < m["ok"] < m["n"]]
-    down = [m for m in probed_models if m["ok"] == 0]
+    passes = max((m["n"] for m in probed_models + blocked), default=0)
+    working, reliable, flaky, down = (groups["working"], groups["reliable"],
+                                      groups["flaky"], groups["down"])
     medians = [median(m["lats"]) for m in working if m["lats"]]
     ttft_medians = [median(m["ttfts"]) for m in working if m["ttfts"]]
     thin = [m for m in probed_models if m["n"] < MIN_EVIDENCE]
@@ -1716,8 +1948,10 @@ def build_audit(endpoint: str, advertised: int, rows: list[dict],
         by_kind = ", ".join(f"{k} {sum(1 for m in non_chat if m['type'] == k)}"
                             for k in sorted({m["type"] for m in non_chat}))
         lines.append(f"| Non-chat, not probed | {len(non_chat)} ({by_kind}) |")
-    if probed + len(non_chat) < advertised:
-        lines.append(f"| Not probed (limit) | {advertised - probed - len(non_chat)} |")
+    if blocked:
+        lines.append(f"| Probed, but blocked by the client | {len(blocked)} (no model evidence) |")
+    if probed + len(blocked) + len(non_chat) < advertised:
+        lines.append(f"| Not probed (limit) | {advertised - probed - len(blocked) - len(non_chat)} |")
     if passes > 1:
         lines.append(f"| Answered every pass | {share(len(reliable), probed)} |")
         if flaky:
@@ -1733,6 +1967,12 @@ def build_audit(endpoint: str, advertised: int, rows: list[dict],
     tools_n = sum(m["tools_n"] for m in working)
     if tools_n:
         lines.append(f"| Tool calling works | {share(sum(m['tools_ok'] for m in working), tools_n)} |")
+
+    for check in ("visible", "exact", "complete", "json"):
+        evidence = [m["checks"][check] for m in working]
+        tested = sum(e["tested"] for e in evidence)
+        if tested:
+            lines.append(f"| {check} checks passed | {share(sum(e['passed'] for e in evidence), tested)} |")
 
     if thin:
         lines += ["", f"> ⚠ Evidence: {len(thin)} of {probed} models have fewer than {MIN_EVIDENCE} "
@@ -1758,9 +1998,12 @@ def build_audit(endpoint: str, advertised: int, rows: list[dict],
         return (-m["lower"], med if med is not None else 1e12, m["model"])
 
     def result(m):
-        if m["type"] in NON_CHAT_TYPES and m["ok"] == 0:
+        verdict = _audit_verdict(m)
+        if verdict == "non_chat":
             return f"non-chat ({m['type']})"
-        if m["ok"] == 0:
+        if verdict == "blocked":
+            return "blocked by client (no model evidence)"
+        if verdict == "down":
             return f"down: {m['fail']}"
         if m["n"] == 1:
             return "ok"
@@ -1808,9 +2051,14 @@ def _audit_verdict(m: dict) -> str:
     """One word a consumer can branch on, matching the report's result column."""
     if m.get("type") in NON_CHAT_TYPES and m["ok"] == 0:
         return "non_chat"
+    tested = (m.get("checks") or {}).get("chat", {}).get("tested") or 0
+    if tested == 0:
+        # Requests were made, but every one was rejected by the probe client
+        # (not by the model), so there is no model evidence either way.
+        return "blocked"
     if m["ok"] == 0:
         return "down"
-    if m["ok"] == m["n"]:
+    if m["ok"] == tested:
         return "reliable"
     return "flaky"
 
@@ -1827,14 +2075,12 @@ def build_audit_json(endpoint: str, advertised: int, rows: list[dict],
     if generated_at is None:
         generated_at = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     models = _audit_models(rows)
-    non_chat = [m for m in models if m["type"] in NON_CHAT_TYPES and m["ok"] == 0]
-    probed_models = [m for m in models if m not in non_chat]
-    probed = len(probed_models)
-    passes = max((m["n"] for m in probed_models), default=0)
-    working = [m for m in probed_models if m["ok"] > 0]
-    reliable = [m for m in probed_models if m["ok"] == m["n"]]
-    flaky = [m for m in probed_models if 0 < m["ok"] < m["n"]]
-    down = [m for m in probed_models if m["ok"] == 0]
+    groups = _audit_groups(models)
+    non_chat, evaluated, blocked = groups["non_chat"], groups["evaluated"], groups["blocked"]
+    probed = len(evaluated)
+    passes = max((m["n"] for m in evaluated + blocked), default=0)
+    working, reliable, flaky, down = (groups["working"], groups["reliable"],
+                                      groups["flaky"], groups["down"])
     medians = [median(m["lats"]) for m in working if m["lats"]]
     ttft_medians = [median(m["ttfts"]) for m in working if m["ttfts"]]
     stream_known = sum(m["stream_n"] for m in working)
@@ -1844,7 +2090,7 @@ def build_audit_json(endpoint: str, advertised: int, rows: list[dict],
         return None if v is None else round(float(v), 1)
 
     fails: dict[str, int] = {}
-    for m in probed_models:
+    for m in evaluated:
         if m["fail"]:
             fails[m["fail"]] = fails.get(m["fail"], 0) + 1
 
@@ -1854,6 +2100,7 @@ def build_audit_json(endpoint: str, advertised: int, rows: list[dict],
             "id": m["model"],
             "type": m["type"],
             "verdict": _audit_verdict(m),
+            "checks": m["checks"],
             "probes": m["n"],
             "ok": m["ok"],
             # 95% Wilson lower bound on success: the number to sort a router by.
@@ -1881,6 +2128,7 @@ def build_audit_json(endpoint: str, advertised: int, rows: list[dict],
             "flaky": len(flaky),
             "never": len(down),
             "non_chat": len(non_chat),
+            "blocked": len(blocked),
             "latency_ms": {"p50": num(_pct(medians, 0.5)),
                            "p90": num(_pct(medians, 0.9)),
                            "max": num(max(medians)) if medians else None},
@@ -1916,6 +2164,7 @@ def tool_audit(ctx: Context, args: dict) -> str:
     contains = (args.get("contains") or "").strip().lower()
 
     models = discover_models(ep)
+    catalog_size = len(models)
     if contains:
         models = [m for m in models if contains in m.lower()]
     if not models:
@@ -1928,6 +2177,16 @@ def tool_audit(ctx: Context, args: dict) -> str:
         return why
     advertised = len(models)
     targets = models[:limit]
+    plan = request_plan(args, len(targets), passes, check_stream, check_tools)
+    scope = {"catalog_size": catalog_size, "matched": advertised, "selected": len(targets),
+             "filter": contains, "sampling": "catalog_order"}
+    preview = plan_or_stop(args, {**plan, "scope": scope})
+    if preview:
+        return preview
+
+    def run(model):
+        return checked_probe(ep, model, check_tools, check_stream, _parse_bool(args.get("check_json")))
+
     rows: list[dict] = []
     # Passes are interleaved: every model gets its first probe before any gets
     # a second, so a rate-limit burst or a gateway hiccup lands on one pass, not
@@ -1936,12 +2195,13 @@ def tool_audit(ctx: Context, args: dict) -> str:
         if workers > 1:
             from concurrent.futures import ThreadPoolExecutor
             with ThreadPoolExecutor(max_workers=workers) as ex:
-                rows.extend(ex.map(lambda m: _probe_one(ep, m, check_tools, check_stream), targets))
+                rows.extend(ex.map(run, targets))
         else:
-            rows.extend(_probe_one(ep, m, check_tools, check_stream) for m in targets)
+            rows.extend(run(m) for m in targets)
     ctx.store.append(rows)  # the audit is evidence too: ranking and the proxy reuse it
     if _want_json(args):
-        return json.dumps(build_audit_json(endpoint, advertised, rows, workers=workers),
+        return json.dumps(dict(build_audit_json(endpoint, advertised, rows, workers=workers),
+                               scope=scope, plan=plan),
                           ensure_ascii=False, indent=2)
     return build_audit(endpoint, advertised, rows, workers=workers)
 
@@ -1985,7 +2245,9 @@ TOOLS = [
      "reliability fallback), or 'capable' (highest score). Read-only: scores from recorded "
      "history plus a live read-only /models GET; omit profile to use the default. Use when you "
      "need ONE model to route to right now.",
-     {"profile": "fast | cheap | capable (optional, default = capable)"},
+     {"profile": "fast | cheap | capable (optional, default = capable)",
+      "require": "comma-separated checks: " + ", ".join(CHECKS),
+      "min_samples": "minimum known observations per required check; latest must pass and be fresh"},
      tool_recommend),
     ("report",
     "Return the whole picture as a markdown report: endpoints, verdict counts, top models by "
@@ -1999,8 +2261,8 @@ TOOLS = [
      "Health-check ONE gateway end to end: discover every model it advertises, probe each "
      "once with a REAL completion, and return a shareable markdown report — how many "
      "advertised models actually work, latency p50/p90, streaming and tool-call support, and "
-    "why the rest failed. Side effects: one billed completion per model (keep limit "
-    "sensible); results are also recorded as probe history.",
+    "why the rest failed. Up to four billed calls per model per pass; use plan=true first. "
+    "Results are also recorded as probe history.",
     {"endpoint": "endpoint name to audit (optional when only one is configured)",
     "format": "output format: markdown (default) or json (schema modellens/audit@1)",
       "limit": f"max models to probe (default {AUDIT_DEFAULT_LIMIT})",
@@ -2012,6 +2274,13 @@ TOOLS = [
       "workers": "parallel probe workers (default 1)"},
      tool_audit),
 ]
+
+for _name, _, _spec, _fn in TOOLS:
+    if _name in ("audit", "probe"):
+        _spec.update(plan="true: discovery and upper bounds only; no completions",
+                     max_requests="reject the entire run above this many completion calls",
+                     max_output_tokens="limit the sum of requested output token caps",
+                     check_json="true: also verify a JSON object response")
 
 # MCP tool annotations (MCP spec 2025-06-18): tell agents the side-effect profile of each tool.
 TOOL_ANNOTATIONS = {
@@ -2131,7 +2400,11 @@ def serve(ctx: Context) -> int:
 def run_once(ctx: Context, tool: str, args: dict) -> int:
     for name, _, _, fn in TOOLS:
         if name == tool:
-            print(fn(ctx, args))
+            try:
+                print(fn(ctx, args))
+            except ValueError as exc:
+                print(f"modellens: {exc}", file=sys.stderr)
+                return 2
             return 0
     sys.stderr.write(f"modellens: unknown tool: {tool} "
                      f"(one of {', '.join(n for n, _, _, _ in TOOLS)})\n")
@@ -2139,7 +2412,22 @@ def run_once(ctx: Context, tool: str, args: dict) -> int:
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="ModelLens MCP server")
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8")
+        except (AttributeError, ValueError):
+            pass
+    if len(sys.argv) > 1 and sys.argv[1] in ("doctor", "demo", "diff", "explain"):
+        try:
+            from modellens_checks import offline_main
+        except ModuleNotFoundError:
+            print("Offline reports require the full package or source checkout.", file=sys.stderr)
+            return 2
+        return offline_main(sys.argv[1:])
+    argv = sys.argv[1:]
+    if argv and argv[0] in ("audit", "probe", "recommend"):
+        argv = ["--once", *argv]
+    ap = argparse.ArgumentParser(description="ModelLens MCP server. Commands: demo, doctor, explain, diff (offline); audit, probe, recommend (gateway).")
     ap.add_argument("--version", action="version",
                     version=f"modellens {SERVER_VERSION}")
     ap.add_argument("--config", default=os.environ.get("MODELLENS_CONFIG", ""),
@@ -2161,23 +2449,27 @@ def main() -> int:
     ap.add_argument("--passes", metavar="N", type=int,
                     help=f"audit: probes per model (1-{AUDIT_MAX_PASSES}, default 1)")
     ap.add_argument("--check-tools", action="store_true", help="also test function calling")
+    ap.add_argument("--check-json", action="store_true", help="also verify JSON object mode")
+    ap.add_argument("--plan", action="store_true", help="audit/probe: discovery only, show upper bounds")
+    ap.add_argument("--max-requests", type=int, help="reject runs above this many completion calls")
+    ap.add_argument("--max-output-tokens", type=int, help="limit sum of requested output caps")
     ap.add_argument("--no-stream", action="store_true",
                     help="skip the streaming/TTFT probe")
     ap.add_argument("--profile", metavar="P",
                     help="recommend profile: fast | cheap | capable")
+    ap.add_argument('--require', help='recommend: ' + ', '.join(CHECKS))
+    ap.add_argument('--min-samples', type=int, help='recommend: minimum evidence per check')
     ap.add_argument("--all", action="store_true",
                     help="ranking: also list untested models")
     ap.add_argument("--json", action="store_true",
                     help="emit machine-readable JSON instead of markdown "
                          "(audit, report) — the schema other tools consume")
-    args = ap.parse_args()
-    # Reports go to files and pipes; a Windows console code page would mangle
-    # the non-ASCII characters in them (e.g. "—" came out as "��").
-    for stream in (sys.stdout, sys.stderr):
-        try:
-            stream.reconfigure(encoding="utf-8")
-        except (AttributeError, ValueError):
-            pass
+    args = ap.parse_args(argv)
+    if (args.require is not None or args.min_samples is not None) and args.once != 'recommend':
+        ap.error('requirements require recommend or an offline command')
+    if args.once not in ("audit", "probe") and (args.plan or args.check_json or
+            args.max_requests is not None or args.max_output_tokens is not None):
+        ap.error("plan, check-json and budgets require audit or probe")
 
     if args.config and not os.path.exists(args.config):
         sys.stderr.write(f"modellens: config not found: {args.config}\n")
@@ -2187,7 +2479,7 @@ def main() -> int:
                          "write config.json or set MODELLENS_CONFIG\n")
     if args.once:
         tool_args: dict = {}
-        for key in ("limit", "workers", "contains", "model", "endpoint", "profile", "passes"):
+        for key in ("limit", "workers", "contains", "model", "endpoint", "profile", "passes", "require", "min_samples"):
             val = getattr(args, key)
             if val is not None:
                 tool_args[key] = val
@@ -2199,7 +2491,15 @@ def main() -> int:
             tool_args["all"] = True
         if args.json:
             tool_args["format"] = "json"
-        return run_once(ctx, args.once, tool_args)
+        for key in ("max_requests", "max_output_tokens", "plan", "check_json"):
+            value = getattr(args, key)
+            if value is not None and value is not False:
+                tool_args[key] = value
+        try:
+            return run_once(ctx, args.once, tool_args)
+        except ValueError as exc:
+            print(str(exc), file=sys.stderr)
+            return 2
     return serve(ctx)
 
 

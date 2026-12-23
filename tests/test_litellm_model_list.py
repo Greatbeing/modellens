@@ -34,6 +34,10 @@ class SelectTest(unittest.TestCase):
         got = mml.select_models(audit(row("a/ok"), row("a/dead", "down")))
         self.assertEqual([r["id"] for r in got], ["a/ok"])
 
+    def test_blocked_models_are_excluded_by_default(self):
+        got = mml.select_models(audit(row("a/ok"), row("a/blocked", "blocked", lower=0.0)))
+        self.assertEqual([r["id"] for r in got], ["a/ok"])
+
     def test_flaky_kept_by_default_dropped_in_strict_mode(self):
         data = audit(row("a/ok"), row("a/shaky", "flaky", lower=9.5))
         self.assertEqual(len(mml.select_models(data)), 2)
@@ -104,6 +108,101 @@ class LoadAuditTest(unittest.TestCase):
             json.dump({"hello": "world"}, handle)
         with self.assertRaises(SystemExit):
             mml.load_audit(path)
+
+
+class RequireChecksTest(unittest.TestCase):
+    def test_parse_require_normalizes_text_lists_and_dedupes(self):
+        self.assertEqual(mml.parse_require(None), ())
+        self.assertEqual(mml.parse_require(""), ())
+        self.assertEqual(mml.parse_require(" Stream , TOOLS,stream "), ("stream", "tools"))
+        self.assertEqual(mml.parse_require(["Stream,json", "json", " tools "]),
+                         ("stream", "json", "tools"))
+        self.assertEqual(mml.parse_require(("stream",)), ("stream",))
+        self.assertEqual(mml.parse_require({"STREAM"}), ("stream",))
+
+    def test_parse_require_rejects_unknown_and_bad_types(self):
+        for bad in ("bogus", "stream,nope", ["stream", "nope"], ["stream", 1],
+                    ("stream", None), {"stream": True}, 5, True):
+            with self.assertRaises(ValueError, msg=repr(bad)):
+                mml.parse_require(bad)
+
+    def test_check_passed_new_checks_use_last_only(self):
+        row = {"id": "a/ok", "verdict": "reliable", "ok": 2, "checks": {
+            "chat": {"tested": 2, "passed": 2, "last": True},
+            "stream": {"tested": 2, "passed": 0, "last": False},
+            "tools": {"tested": 0, "passed": 0, "last": None},
+            "json": {"tested": 1, "passed": 1, "last": 1},   # not a bool
+        }}
+        self.assertTrue(mml.check_passed(row, "chat"))
+        self.assertFalse(mml.check_passed(row, "stream"))
+        self.assertFalse(mml.check_passed(row, "tools"))
+        self.assertFalse(mml.check_passed(row, "json"))
+
+    def test_check_passed_old_audits_use_boolean_fields(self):
+        row = {"id": "a/ok", "ok": 3, "stream_ok": True, "tools_ok": False,
+               "json_ok": None}
+        self.assertTrue(mml.check_passed(row, "chat"))
+        self.assertTrue(mml.check_passed(row, "stream"))
+        self.assertFalse(mml.check_passed(row, "tools"))
+        self.assertFalse(mml.check_passed(row, "json"))
+        self.assertFalse(mml.check_passed({"ok": 0}, "chat"))
+        self.assertFalse(mml.check_passed({"chat_ok": 2}, "chat"))
+        self.assertFalse(mml.check_passed({"stream_ok": 1}, "stream"))
+        self.assertTrue(mml.check_passed({"checks": "broken", "stream_ok": True}, "stream"))
+        self.assertTrue(mml.check_passed({"checks": {"tools": {"tested": 1}},
+                                          "tools_ok": True}, "tools"))
+
+    def test_select_models_filters_on_required_checks(self):
+        data = audit(
+            dict(row("a/full"), ok=2, stream_ok=True, tools_ok=True),
+            dict(row("a/stream"), ok=2, stream_ok=True, tools_ok=False),
+            dict(row("a/legacy"), ok=2, stream_ok=None, tools_ok=True),
+            dict(row("a/new"), ok=2, checks={"stream": {"last": True},
+                                             "tools": {"last": True}}),
+            dict(row("a/newfail"), ok=2, checks={"stream": {"last": False},
+                                                 "tools": {"last": True}}),
+        )
+        self.assertEqual({r["id"] for r in mml.select_models(data, require="stream")},
+                         {"a/full", "a/stream", "a/new"})
+        self.assertEqual({r["id"] for r in mml.select_models(data, require=["STREAM", "tools"])},
+                         {"a/full", "a/new"})
+        # Even without extra requirements, chat evidence must be present.
+        self.assertEqual(mml.select_models(audit(row("a/nochat")), require="stream"), [])
+
+
+class MainRequireTest(unittest.TestCase):
+    def run_main(self, argv, audit_doc):
+        import tempfile
+        from contextlib import redirect_stderr, redirect_stdout
+        import io
+        path = os.path.join(tempfile.mkdtemp(), "audit.json")
+        with open(path, "w", encoding="utf-8") as handle:
+            json.dump(audit_doc, handle)
+        out, err = io.StringIO(), io.StringIO()
+        old = sys.argv
+        sys.argv = ["make_model_list.py", "--audit", path,
+                    "--base-url", "https://gw.example/v1", *argv]
+        try:
+            with redirect_stdout(out), redirect_stderr(err):
+                rc = mml.main()
+        finally:
+            sys.argv = old
+        return rc, out.getvalue(), err.getvalue()
+
+    def test_unknown_require_exits_before_writing_yaml(self):
+        doc = audit(dict(row("a/ok"), ok=2, stream_ok=True))
+        with self.assertRaises(SystemExit) as cm:
+            self.run_main(["--require", "bogus"], doc)
+        self.assertIn("unknown check", str(cm.exception.code))
+
+    def test_require_filters_the_generated_model_list(self):
+        doc = audit(dict(row("a/ok"), ok=2, stream_ok=True),
+                    dict(row("b/plain"), ok=2, stream_ok=False))
+        rc, out, err = self.run_main(["--require", "stream"], doc)
+        self.assertEqual(rc, 0)
+        self.assertIn('model_name: "a/ok"', out)
+        self.assertNotIn("b/plain", out)
+        self.assertIn("1 of 2 probed", err)
 
 
 if __name__ == "__main__":

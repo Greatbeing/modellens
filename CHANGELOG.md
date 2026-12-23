@@ -1,5 +1,112 @@
 # Changelog
 
+## 0.3.0 - 2026-12-23
+
+### Behaviour change / upgrade note
+- **Stale evidence no longer routes by default.** Normal proxy candidates must
+  have fresh evidence (a success within 6 hours). If every candidate's evidence
+  is stale, the proxy now returns no verified candidate instead of silently
+  routing on old evidence. To restore the old fallback explicitly, set
+  `"allow_stale_fallback": true` — it is used only when no fresh candidate is
+  eligible and is reported as `stale_fallback`. `"strict_evidence": true`
+  (opt-in) goes further: it forbids stale fallback and `permissive_caps`
+  entirely and requires fresh repeated chat evidence plus fresh measured
+  `stream`/`tools`/`json`. Magpie users upgrading: if routing suddenly finds
+  no candidate, refresh evidence with an audit/probe first, or opt in to
+  `allow_stale_fallback` knowingly.
+
+### Added
+- **Offline evidence tools** (no network, discovery or credentials):
+  `modellens demo` (bundled 359-model snapshot), `doctor` (per-model eligibility
+  and check states), `explain --model` (per-check counts, basis, timestamps) and
+  `diff before after` (gained/lost/changed eligibility, sample-only entries,
+  scope drift). Supports `--require`, `--min-samples`, `--max-age-hours`,
+  `--json`, `--html NEW_FILE` (exclusive create) and CI exit codes
+  (`--fail-on empty|excluded|loss|change`; 2 for invalid input).
+  Schemas: `modellens/doctor@1`, `explain@1`, `diff@1`.
+- **Budget preflight** for `probe` and `audit`: `--plan` returns
+  `modellens/plan@1` worst-case `max_requests`/`max_output_tokens` and scope
+  without sending completions; `--max-requests` / `--max-output-tokens` stop
+  before any worker starts (`BudgetError`; CLI exit 2, MCP `isError`). Totals
+  reserve every enabled check (chat 512, stream 32, tools 256, json 64) and are
+  upper bounds, not price estimates (`cost_usd: null`).
+- **Per-check evidence** in audit JSON: `checks.<name>` with `tested`,
+  `passed`, `last`, `at` for `chat`, `visible`, `exact`, `stream`, `complete`,
+  `tools`, `json`; new `probe_json()` checks `{"ping":"pong"}` with
+  `response_format: json_object`; `--check-json` CLI flag; MCP `recommend`
+  accepts `require` and `min_samples`; CLI exposes `--require`/`--min-samples`
+  for recommend (and offline commands).
+- **Explicit routing trust controls** in the proxy: `strict_evidence`,
+  `allow_stale_fallback`, `permissive_caps`. Stale fallback is off by default,
+  used only when nothing fresh is eligible, and reported as `stale_fallback`.
+  Strict mode forbids stale fallback and permissive capabilities, requires
+  non-low fresh chat evidence and fresh measured `stream`/`tools`/`json` (explicit
+  per-model overrides still win), and ignores non-chat/client-blocked rows.
+- **Open WebUI / LiteLLM requirement filters**: `REQUIRE_CHECKS` valve and
+  `--require` flag over `chat`, `visible`, `exact`, `stream`, `complete`,
+  `tools`, `json`; new audits use `checks.<name>.last`, legacy audits fall back
+  to boolean fields with their weaker "observed at least once" meaning. Open
+  WebUI warns and ignores invalid requirement names (fail open), and an
+  unavailable/empty audit still lists every model even when requirements or
+  `HIDE_UNKNOWN` are set. LiteLLM rejects unknown names with an error.
+- **New API confirmed pruning**: `--confirm-audit FILE` (same gateway, 1 hour
+  to 7 days older) is mandatory for `--apply-prune`; only pairs with explicit
+  model-removal failures in both audits, on channels with at least one working
+  model in each audit, enter the confirmed plan. The matcher accepts New API's
+  real wrapped errors (`bad response status code N, message: ...`, provider
+  `error_code` such as `model_not_found`) as well as explicit short phrases;
+  429/timeout/5xx/generic-404/auth failures stay review-only. Audit pairs record
+  `removed_count`. Optional `--user-id` / `NEWAPI_USER_ID` sends `New-Api-User`
+  for New API versions before 1.0. Applying requires matching gateway, refuses
+  existing backup files (created exclusively + fsync), re-checks channel
+  name/enabled/models before each write, and refuses to empty a channel unless
+  allowed. Restores verify backup schema, gateway identity and non-empty
+  channel entries, and reject drifted or missing channels.
+
+### Changed
+- Recommendation and proxy share base routing eligibility; capability evidence
+  excludes `non_chat` and client-blocked rows; `score_model` ignores them too.
+- **Client blocks are not model failures.** Audits now report `verdict:
+  "blocked"` (and `summary.blocked`) when every attempt was rejected by the
+  probe client; blocked-only rows are excluded from `probed`, `never`, failure
+  classes and success rates, and LiteLLM/Open WebUI skip them by default.
+  Monitor keeps prior state for blocked rows, shows blocked-only models as
+  `unknown` with `evidence: null`, and backs off retries for
+  `--client-block-interval` (default 900 s) so blocked ids cannot starve the
+  rest of the catalogue.
+- **Offline snapshots carry age warnings.** `doctor`/`explain`/`demo` mark
+  snapshots older than 6 h with `snapshot_stale` and print a warning line;
+  `diff` reports `before_stale`/`after_stale`. Eligibility remains historical.
+- Budget preflight docs now state its scope: one CLI/MCP `probe`/`audit` run,
+  not the monitor or the proxy's background prober.
+- Monitor: `non_chat` and client-block rows never create state transitions or
+  webhooks; `non_chat` entries are `state: "unknown"`, `probe: "non_chat"`,
+  `evidence: null`, `next_due_at: null` and are never scheduled; status
+  derivation is timestamp-ordered.
+- Stream probe distinguishes `complete` (finish marker / `[DONE]`) from tokens
+  without a clean finish; stream error events and `finish_reason` `error` /
+  `content_filter` fail the probe. Tool probe requires exactly one
+  `modellens_ping` call whose arguments parse to `{}`.
+- Store: read errors other than missing-file propagate instead of looking like
+  empty history; removed a Windows lock-file write race; added consistent
+  `grouped_snapshot()` for ranking/table construction.
+
+### Fixed
+- CLI flags are scoped to their commands (`--require`/`--min-samples` only for
+  recommend; `--plan`/budget/`--check-json` only for audit/probe);
+  `modellens audit|probe|recommend ...` works without typing `--once`.
+- Offline commands reject malformed snapshots, inconsistent check counts,
+  duplicate ids, unknown requirement names, bad sample minima and bad ages with
+  exit code 2 instead of fabricated pass states.
+
+### Verification boundary
+- Local test suite passes; gateway behaviour was simulated with local fake
+  servers. The real New API v1.0.0-rc.53 official release binary was exercised
+  locally on SQLite (audit -> confirmed prune -> restore) against a fake
+  upstream and a backdated baseline timestamp to trigger the 1 h window. No
+  real external gateway/provider, paid API, Linux container, external user
+  retention or PyPI publication was exercised for this candidate.
+
 ## 0.2.22 - 2026-12-23
 
 ### Fixed

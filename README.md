@@ -70,16 +70,29 @@ cached state) open for review in PR #2635.
 
 ## 60-second start
 
+**Try it offline** from a source checkout — no gateway, network or key:
+`python benchmarks/reproduce.py` recomputes the published numbers from the
+[two-pass snapshot](audits/magpie-2026-12.json), and `python modellens.py demo`
+evaluates the bundled audit (214 models answered, but only 201 also passed a
+streaming check at least once; all 359 have low evidence). `doctor`, `explain`
+and `diff` work on any saved `modellens/audit@1` snapshot.
+
+**Check your own gateway:** set `GATEWAY_API_KEY` in your environment if required.
+Replace the example URL. The audit below makes at most three completion calls;
+continuous monitoring is optional and generates additional traffic.
+
 ```bash
 pip install modellens-mcp
 
 cat > config.json <<'EOF'
-{"endpoints": [{"name": "gw", "base_url": "https://your-gateway/v1", "api_key": "sk-..."}]}
+{"endpoints": [{"name": "gw", "base_url": "https://your-gateway/v1", "api_key_env": "GATEWAY_API_KEY"}]}
 EOF
 
-# One real completion per model (use --limit/--passes to control spend)
-modellens --config config.json --data history.json --once audit --endpoint gw --limit 50 --passes 2
+# One pass, no secondary streaming check
+modellens --config config.json --data history.json --once audit --endpoint gw --limit 3 --no-stream
+```
 
+```bash
 # Keep status current: probe alive models every 4h, take free liveness from Magpie's log
 modellens-monitor --config config.json --data history.json --status status.json \
   --alive-interval 14400 --usage-log ~/.config/magpie/usage.jsonl
@@ -264,9 +277,9 @@ ModelLens is most useful where a model list is trusted and shown to a person.
 | Integration | What it does | Status |
 |---|---|---|
 | **[Magpie](https://github.com/Greatbeing/modellens/tree/main/integrations/magpie/)** | ModelLens was measured on Magpie: the monitor reads Magpie's `usage.jsonl` as zero-token liveness evidence, and the community plugin [`@magpie-community/tools-modellens`](https://github.com/magpie-community/plugins/tree/main/packages/modellens) gives agents `modellens_probe` (opt-in live check) plus `modellens_status` (cached status, zero tokens; v0.2.0 in review). | ready |
-| **[Open WebUI Pipe](https://github.com/Greatbeing/modellens/tree/main/integrations/openwebui/)** | Fronts a gateway in Open WebUI and lists only the models an audit measured as alive — in a live run, 356 advertised models became 215 visible. Fails open: an unreachable audit shows everything rather than emptying the picker. | ready |
-| **[LiteLLM](https://github.com/Greatbeing/modellens/tree/main/integrations/litellm/)** | Generates a `model_list` containing only models that answered. LiteLLM health-checks what you configured; this decides what to configure. | ready |
-| **[New API](https://github.com/Greatbeing/modellens/tree/main/integrations/newapi/)** | Model-level health audit for a New API gateway via its admin API: every channel × every model it claims, tested with New API's own channel-test endpoint. New API's 渠道健康 tests only one model per channel. `--apply-prune` removes models that failed on a channel from its model list (backup first, `--restore` to undo); without it, read-only plus dry-run candidates. | ready |
+| **[Open WebUI Pipe](https://github.com/Greatbeing/modellens/tree/main/integrations/openwebui/)** | Fronts a gateway in Open WebUI and lists only the models an audit measured as alive — in a live run, 356 advertised models became 215 visible. `REQUIRE_CHECKS` (e.g. `stream,tools`) filters on measured checks; an invalid value prints a warning and is ignored (fail open). Fails open when the audit is unreachable too, showing everything rather than emptying the picker. | ready |
+| **[LiteLLM](https://github.com/Greatbeing/modellens/tree/main/integrations/litellm/)** | Generates a `model_list` containing only models that answered. `--require stream,tools` filters on measured checks. LiteLLM health-checks what you configured; this decides what to configure. | ready |
+| **[New API](https://github.com/Greatbeing/modellens/tree/main/integrations/newapi/)** | Model-level health audit for a New API gateway via its admin API: every channel × every model it claims, tested with New API's own channel-test endpoint. New API's 渠道健康 tests only one model per channel. `--apply-prune` now requires `--confirm-audit` with a same-gateway audit 1 hour to 7 days older, and only removes explicit model-level failures confirmed in both; a 429, timeout, 5xx, generic 404 or account-level fault stays under review. Backup first; `--restore` verifies gateway and that channels did not drift. Without `--apply-prune`, read-only plus dry-run candidates. | ready |
 | **JSON API** | [`api/gateways.json`](https://greatbeing.github.io/modellens/api/gateways.json) and [`api/<gateway>.json`](https://greatbeing.github.io/modellens/api/magpie.json) — anything that routes models can read them | live |
 | **Badge** | A measured health badge for any gateway README (see above) | live |
 | **MCP** | `audit` / `report` over MCP with `format=json` | live |
@@ -355,8 +368,39 @@ Profiles, failover, circuit breaker, cost ceiling and configuration: [docs/proxy
 ## CLI
 
 `modellens.py` doubles as a CLI: `--once probe|ranking|recommend|report|audit` with
-flags such as `--limit`, `--passes`, `--contains`, `--endpoint`, `--check-tools`.
-Without `--once` it speaks MCP over stdio.
+flags such as `--limit`, `--passes`, `--contains`, `--endpoint`, `--check-tools`,
+`--check-json`, `--plan`, `--max-requests`, `--max-output-tokens`, and for
+`recommend` `--require`, `--min-samples`. Without `--once` it speaks MCP over stdio.
+
+**Budget preflight:** add `--plan` to `probe`/`audit` to print the worst-case
+requests and output-token caps without probing; `--max-requests` and
+`--max-output-tokens` refuse the run before the first completion if the plan
+exceeds them. Output tokens are an upper bound from requested caps, not a
+dollar estimate: pricing is not collected. These budgets cover one CLI/MCP
+`probe`/`audit` run; the long-running `modellens-monitor` and the proxy's
+background prober are bounded by their own batch/interval settings instead.
+
+**Offline evidence checks** read saved `modellens/audit@1` snapshots and never
+touch the network or credentials:
+
+```bash
+python modellens.py demo                                   # bundled snapshot, no key
+python modellens.py doctor audit.json --require stream,tools --min-samples 5 --max-age-hours 6
+python modellens.py explain audit.json --model vendor/model --require stream
+python modellens.py diff before.json after.json --require stream --fail-on loss
+```
+
+Each check is `pass`, `fail`, `thin`, `unknown` or `stale`. Unknown checks never
+pass. New audits carry per-check `checks.<name>` (`tested`, `passed`, `last`,
+`at`) and inspect the last result and its timestamp. Legacy audits only have
+boolean or count fields: those prove at most one observed pass, not the latest
+result or its time, so their freshness is bounded by the snapshot's
+`generated_at`. Add `--json`; `demo` and `doctor` can also write a standalone
+report with `--html NEW_FILE` (never overwrites), and all four commands support
+`--fail-on empty|excluded` (for `diff`: `--fail-on loss|change`) for CI exit
+code 1. Invalid input exits 2. Snapshots older than six hours are marked
+`snapshot_stale` in JSON and carry a warning line in text output: eligibility
+is historical, not a claim of current health.
 
 Full list: [docs/cli.md](https://github.com/Greatbeing/modellens/blob/main/docs/cli.md).
 
@@ -374,11 +418,13 @@ Full list: [docs/cli.md](https://github.com/Greatbeing/modellens/blob/main/docs/
 
 ## Status and roadmap
 
-Working today: discovery, probing (streaming/TTFT, tool calls), scoring on
-evidence, ranking, recommendation, markdown and JSON reports, MCP stdio, CLI,
-the routing proxy, and `modellens-monitor` (adaptive cadence, structural-failure
-backoff, catalog-change detection, passive evidence from Magpie's usage log),
-plus the Open WebUI, LiteLLM and New API integrations. Published audits, a
+Working today: discovery, probing (streaming/TTFT, tool calls, JSON), scoring on
+evidence, ranking, recommendation with optional required checks, markdown and
+JSON reports, MCP stdio, CLI, the routing proxy (with opt-in strict evidence
+and explicit stale fallback), `modellens-monitor` (adaptive cadence,
+structural-failure backoff, catalog-change detection, passive evidence from
+Magpie's usage log), offline `demo`/`doctor`/`explain`/`diff`, budget preflight,
+and the Open WebUI, LiteLLM and New API integrations. Published audits, a
 public JSON API and a shields badge live on
 [greatbeing.github.io/modellens](https://greatbeing.github.io/modellens/).
 
@@ -408,12 +454,38 @@ MIT. Use it, ship it, fork it.
   sensible and don't probe a hundred models every minute.
 - **A single probe is weak evidence.** The score is meaningful after several
   probes; the report says `n=1` so you can see the sample size.
-- **A recommendation is only as fresh as its last probe.** A model not probed
-  in the last 6 hours is marked `stale` and never recommended — on free tiers
+- **A recommendation depends on the last success.** A known success older than
+  6 hours is excluded even if a newer probe failed. Legacy successes without
+  timestamps have unknown age and remain eligible. On free tiers
   a model that was healthy this morning can be quota-blocked by noon. The
   ranking table shows how long ago each model was last probed; failure
   verdicts (`dead` / `quota_blocked` / `unreliable`) are kept even when old,
   because they say what the last probe found.
+- **Capability evidence is not implied by chat.** New audits record each check
+  separately (`visible`, `exact`, `stream`, `complete`, `tools`, `json`) with
+  `last`, counts and `probed_at`. A legacy `stream_ok: true` or `tools_ok: true`
+  means at least one pass was observed — not that the latest attempt passed.
+  Unknown, undated, future-dated or stale checks do not pass a requirement.
+  `--require` on `recommend` and the proxy's opt-in `strict_evidence` mode ask
+  for fresh measured evidence; they can return "no verified candidate" rather
+  than fall back to a chat-only model. Non-chat responses and client-side blocks
+  do not count as capability evidence. A model whose every attempt was rejected
+  by the probe client (for example a Cloudflare 1010 block) gets audit verdict
+  `blocked`, not `down`; integrations skip it instead of presenting it as broken.
+- **Routing never assumes freshness by default.** Evidence older than six hours
+  is not routed. Explicit `allow_stale_fallback: true` may route a stale
+  candidate only when no fresh candidate is eligible and reports
+  `stale_fallback`; `strict_evidence: true` disables that fallback and
+  `permissive_caps` (unverified capabilities), and requires fresh repeated chat
+  evidence plus fresh measured capabilities.
+- **Budgets are upper bounds, not bills.** `--plan` and `--max-requests` /
+  `--max-output-tokens` count requested completion calls and output-token caps
+  before any request is sent; they do not know prices. They cover one
+  CLI/MCP `probe`/`audit` run, not `modellens-monitor` or the proxy's background
+  prober (use their batch/interval limits there). The proxy's
+  `budget.max_cost_usd` uses advertised pricing and treats unpriced models as
+  over budget unless `allow_unpriced` is set. Neither replaces provider-side
+  spend limits.
 - **Latency depends on you.** Your network, not just the provider, is in the
   measurement. Run it from where your agents run.
 - **`fast` keeps a ≥90% success bar.** If nothing qualifies it says so instead

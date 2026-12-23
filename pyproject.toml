@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "modellens-mcp"
-version = "0.2.22"
+version = "0.3.0"
 description = "See which of your models actually works. MCP server, CLI and evidence-based routing proxy that discovers, probes, ranks and recommends models across OpenAI-compatible gateways."
 readme = "README.md"
 license = { text = "MIT" }
@@ -39,4 +39,8 @@ modellens-proxy = "modellens_proxy:main"
 modellens-monitor = "modellens_monitor:main"
 
 [tool.setuptools]
+packages = ["modellens_checks"]
 py-modules = ["modellens", "modellens_proxy", "modellens_monitor"]
+
+[tool.setuptools.package-data]
+modellens_checks = ["demo.json"]

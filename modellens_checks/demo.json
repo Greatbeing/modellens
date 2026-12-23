@@ -1,0 +1,3623 @@
+{
+ "gateway": "magpie",
+ "generated_at": "2026-12-15T16:32:20Z",
+ "models": [
+  {
+   "fail": null,
+   "id": "agnes/agnes-2.5-flash",
+   "median_ms": 2374.5,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "agnes/agnes-2.5-pro",
+   "median_ms": 859.5,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "agnes/agnes-2.5-pro-alpha",
+   "median_ms": 836.0,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "agnes/agnes-2.5-pro-beta",
+   "median_ms": 1352.0,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "agnes/agnes-2.5-pro-theta",
+   "median_ms": 922.0,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "agnes/agnes-3.0-flash",
+   "median_ms": 695.5,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "agnes/agnes-3.0-pro",
+   "median_ms": 1336.0,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "auto/auto",
+   "median_ms": 1773.5,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "auto/deepseek-flash",
+   "median_ms": 1226.5,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "auto/deepseek-v4.1-flash",
+   "median_ms": 2984.5,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "auto/deepseek-v4.1-flash-1017",
+   "median_ms": 578.0,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "auto/free",
+   "median_ms": 2320.5,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": false,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "auto/glm-5.3",
+   "median_ms": 1711.0,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "auto/glm-5.3-flash",
+   "median_ms": 1180.0,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "auto/glm-5.3-flashx",
+   "median_ms": 4656.0,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "auto/glm-5.4",
+   "median_ms": 6242.5,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "auto/hy4-flash",
+   "median_ms": 15664.0,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "auto/hy4flash",
+   "median_ms": 1890.5,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "auto/hy4flash-free",
+   "median_ms": 3930.0,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "auto/hy4std",
+   "median_ms": 5625.0,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "auto/kimi-k2.8-preview",
+   "median_ms": 1820.0,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "auto/kimi-k3",
+   "median_ms": 1820.5,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "auto/kimi-k3.1-pro",
+   "median_ms": 2047.0,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "auto/mimo-v2.6-flash",
+   "median_ms": 2758.0,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "auto/mimo-v2.6-pro",
+   "median_ms": 2985.0,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "auto/minimax-m3.1-flash",
+   "median_ms": 2851.5,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "auto/minimax-m4",
+   "median_ms": 1672.5,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "auto/nemotron-3-nano-omni-30b-a3b-reasoning:free",
+   "median_ms": 14187.5,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": false,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "auto/nemotron-3-ultra-550b-a55b:free",
+   "median_ms": 5015.5,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "auto/nemotron-3.5-lightning:free",
+   "median_ms": 2992.0,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": false,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "auto/nemotron-3.5-super-vl:free",
+   "median_ms": 1305.0,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "auto/qwen3.8-27b",
+   "median_ms": 945.0,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "auto/qwen3.8-flash",
+   "median_ms": 1359.5,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "auto/qwen3.8-max",
+   "median_ms": 2312.5,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "auto/qwen4-35b-a3b",
+   "median_ms": 8890.5,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "auto/step-5",
+   "median_ms": 4211.0,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "auto/step-5-preview",
+   "median_ms": 1375.0,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "auto/zai-glm-5-3-flash",
+   "median_ms": 2961.5,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "auto/zai-glm-5-4",
+   "median_ms": 1554.5,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "auto/zai_auto",
+   "median_ms": 999.5,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "auto/zai_auto-fast",
+   "median_ms": 1344.0,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "auto/zai_glm-5.3-flashx-legal",
+   "median_ms": 2078.0,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "auto/zaicoding_glm-5.3",
+   "median_ms": 2383.0,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "autoclaw-cn/zai_auto",
+   "median_ms": 1414.5,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "autoclaw-cn/zai_auto-fast",
+   "median_ms": 1312.5,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "autoclaw-cn/zai_glm-5.3-flash",
+   "median_ms": 1164.5,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "autoclaw-cn/zai_glm-5.3-flashx-legal",
+   "median_ms": 891.0,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "autoclaw-cn/zai_glm-5.4",
+   "median_ms": 1757.5,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "autoclaw/zai_auto",
+   "median_ms": 1703.0,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "autoclaw/zai_auto-fast",
+   "median_ms": 16039.5,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "autoclaw/zai_glm-5.3-flash",
+   "median_ms": 2180.0,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "autoclaw/zai_glm-5.3-flashx-legal",
+   "median_ms": 2148.5,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "autoclaw/zaicoding_glm-5.3",
+   "median_ms": 4797.0,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "copilot/auto",
+   "median_ms": 7125.0,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "google/models/gemini-2.5-flash",
+   "median_ms": 3187.5,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "google/models/gemini-2.5-flash-lite",
+   "median_ms": 1047.0,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "google/models/gemini-3-flash-preview",
+   "median_ms": 1734.0,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "google/models/gemini-3.1-flash-lite",
+   "median_ms": 4117.0,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "google/models/gemini-3.1-flash-lite-preview",
+   "median_ms": 2891.0,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "google/models/gemini-3.5-flash-lite",
+   "median_ms": 3445.5,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "google/models/gemini-flash-lite-latest",
+   "median_ms": 1257.5,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "google/models/gemma-4-26b-a4b-it",
+   "median_ms": 20125.0,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "grok/grok-4.7",
+   "median_ms": 4671.5,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "grok/grok-4.7@500k",
+   "median_ms": 1929.5,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "group/daily",
+   "median_ms": 13555.0,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "group/fast",
+   "median_ms": 1156.5,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "imported/spark-x2.6-4b",
+   "median_ms": 1008.0,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "intern-inkstone/Agents-A1",
+   "median_ms": 3047.0,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "intern-inkstone/Atria-Dawn",
+   "median_ms": 3976.0,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "intern-inkstone/Sage-A1.5",
+   "median_ms": 461.0,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "intern-inkstone/Sage-S2.1-Flash",
+   "median_ms": 6015.5,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "intern-inkstone/deepseek-v4.1-flash-1017",
+   "median_ms": 531.0,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "intern-inkstone/glm-5.3",
+   "median_ms": 976.5,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "intern-inkstone/intern-s2",
+   "median_ms": 10414.0,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "intern-inkstone/kimi-k3.1-pro",
+   "median_ms": 1680.0,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "intern-inkstone/qwen3.8-27b",
+   "median_ms": 610.0,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "kilo/kilo-auto/free",
+   "median_ms": 1679.5,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": false,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "kilo/nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
+   "median_ms": 3695.5,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": false,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "kilo/nvidia/nemotron-3.5-lightning:free",
+   "median_ms": 5312.5,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": false,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "kilo/nvidia/nemotron-3.5-super-vl:free",
+   "median_ms": 1937.5,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": false,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "kilo/openrouter/free",
+   "median_ms": 3516.0,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": false,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "kilo/stealth/glyph-cluster",
+   "median_ms": 6266.0,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "mistral/codestral-2508",
+   "median_ms": 2625.0,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "mistral/ministral-14b-2512",
+   "median_ms": 617.0,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "mistral/ministral-3b-2512",
+   "median_ms": 563.0,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "mistral/ministral-8b-2512",
+   "median_ms": 703.5,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "mistral/mistral-code-latest",
+   "median_ms": 680.0,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "mistral/voxtral-small-2507",
+   "median_ms": 828.0,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "mistral/voxtral-small-latest",
+   "median_ms": 874.5,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "modelscope-ai/Qwen/Qwen3.8-27B",
+   "median_ms": 4195.0,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "modelscope-ai/Qwen/Qwen4-35B-A3B",
+   "median_ms": 4586.0,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "modelscope-ai/deepseek-ai/DeepSeek-V4.1-Flash-1017",
+   "median_ms": 2445.0,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "modelscope-ai/deepseek-ai/DeepSeek-V4.1-Flash-1214",
+   "median_ms": 28007.5,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "modelscope/Qwen/Qwen3.8-27B",
+   "median_ms": 750.0,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "modelscope/Qwen/Qwen3.8-Flash-Next",
+   "median_ms": 898.0,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "modelscope/Qwen/Qwen4-35B-A3B",
+   "median_ms": 663.5,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "modelscope/deepseek-ai/DeepSeek-V4.1-Flash-1017",
+   "median_ms": 765.5,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "nvidia/minimaxai/minimax-m3.1-flash",
+   "median_ms": 5648.5,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "nvidia/nvidia/llama-3.1-nemotron-safety-guard-8b-v3",
+   "median_ms": 1180.0,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "nvidia/nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",
+   "median_ms": 2390.5,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "nvidia/nvidia/nemotron-3.5-lightning-30b-a3b",
+   "median_ms": 2148.5,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "median_ms": 1726.5,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "nvidia/nvidia/riva-translate-4b-instruct-v2",
+   "median_ms": 867.5,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "nvidia/poolside/laguna-xs-2.1",
+   "median_ms": 711.0,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "nvidia/stepfun-ai/step-5-preview",
+   "median_ms": 13359.0,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "nvidia/thinkingmachines/inkling-2-small",
+   "median_ms": 14437.5,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "opencode-zen-free/big-pickle",
+   "median_ms": 5601.5,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "opencode-zen-free/deepseek-v4.1-flash-free",
+   "median_ms": 2531.5,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "opencode-zen-free/flint-v1.1-free",
+   "median_ms": 2578.0,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "opencode-zen-free/hy4-flash-free",
+   "median_ms": 3078.0,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "opencode-zen-free/iceman-free",
+   "median_ms": 3922.0,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "opencode-zen-free/mimo-v2.6-flash-free",
+   "median_ms": 5351.0,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "opencode-zen-free/muse-ember-1.1-free",
+   "median_ms": 3375.0,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "opencode-zen-free/nemotron-3.5-lightning-free",
+   "median_ms": 1078.0,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "opencode-zen-free/nemotron-3.5-super-vl-free",
+   "median_ms": 1710.5,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "opencode-zen-free/subq-savant-1.4-free",
+   "median_ms": 3609.5,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "qwencloud/qwen3.8-omni-flash",
+   "median_ms": 1304.5,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "radeon-cloud/DeepSeek-V4-Flash",
+   "median_ms": 1632.5,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "radeon-cloud/DeepSeek-V4.1-Flash",
+   "median_ms": 3344.0,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "radeon-cloud/GLM-5.3-Flash",
+   "median_ms": 2070.0,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": false,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "radeon-cloud/Hy4-flash",
+   "median_ms": 3039.0,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "radeon-cloud/MiMo-V2.6-Flash",
+   "median_ms": 1789.0,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "radeon-cloud/MiniCPM-V-4.7-1B",
+   "median_ms": 679.0,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "radeon-cloud/MiniCPM-V-4.7-35B-A3B",
+   "median_ms": 429.0,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "radeon-cloud/MiniCPM5-2B",
+   "median_ms": 594.0,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "radeon-cloud/Qwen3.8-27B",
+   "median_ms": 1766.0,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "sensenova-token-plan/deepseek-flash",
+   "median_ms": 1031.5,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "sensenova-token-plan/glm-5.3",
+   "median_ms": 898.5,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "sensenova-token-plan/kimi-k3",
+   "median_ms": 3742.5,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "sensenova-token-plan/sensenova-6.8-flash",
+   "median_ms": 1382.5,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "sensenova-token-plan/sensenova-6.8-flash-lite",
+   "median_ms": 1413.5,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": false,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "sensenova-token-plan/sensenova-6.9-flash",
+   "median_ms": 1367.0,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "teleai/telechat3-438b-a24b",
+   "median_ms": 2195.0,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "teleai/xing-vl2.0",
+   "median_ms": 375.5,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "teleai/xing4.0-29b-a4b",
+   "median_ms": 2672.0,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": false,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "teleai/xing4.0-29b-intent",
+   "median_ms": 6687.0,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": false,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "teleai/xing4.1-preview",
+   "median_ms": 1507.5,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "tencent-cloud/deepseek-v4-flash-202605",
+   "median_ms": 1351.5,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "tencent-cloud/deepseek-v4-pro-202606",
+   "median_ms": 1890.5,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "tencent-cloud/deepseek/deepseek-v4-flash-vision-exp",
+   "median_ms": 1109.0,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "tencent-cloud/glm-5.2",
+   "median_ms": 2781.5,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "trae-cn/Doubao-Seed-2.1-Pro",
+   "median_ms": 2156.0,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "trae-cn/Doubao-Seed-2.1-Pro-max",
+   "median_ms": 1710.5,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "trae-cn/Doubao-Seed-2.1-Turbo",
+   "median_ms": 1797.0,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "trae-cn/Doubao-Seed-Code",
+   "median_ms": 1727.0,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "trae-cn/Doubao-Seed-Evolving",
+   "median_ms": 1633.0,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "trae-cn/Doubao-Seed-Evolving-max",
+   "median_ms": 1438.0,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "trae-cn/deepseek-v4.1-flash",
+   "median_ms": 2453.5,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "trae-cn/deepseek-v4.1-flash-max",
+   "median_ms": 3711.5,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "trae-cn/glm-5.3",
+   "median_ms": 4999.5,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "trae-cn/glm-5.3-flash",
+   "median_ms": 4422.0,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "trae-cn/glm-5.3-flash-max",
+   "median_ms": 3140.5,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "trae-cn/glm-5.3-flashx",
+   "median_ms": 1562.5,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "trae-cn/glm-5.3-flashx-max",
+   "median_ms": 1836.0,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "trae-cn/glm-5.3-max",
+   "median_ms": 4328.0,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "trae-cn/kimi-k3",
+   "median_ms": 2578.0,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "trae-cn/kimi-k3-max",
+   "median_ms": 3547.0,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "trae-cn/mimo-v2.6-flash",
+   "median_ms": 4601.5,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "trae-cn/mimo-v2.6-flash-max",
+   "median_ms": 4250.0,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "trae-cn/mimo-v2.6-pro",
+   "median_ms": 1047.0,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "trae-cn/mimo-v2.6-pro-max",
+   "median_ms": 3984.0,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "trae-cn/minimax-m3.1-flash",
+   "median_ms": 1750.0,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "trae-cn/minimax-m3.1-flash-max",
+   "median_ms": 1641.0,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "trae-cn/minimax-m4",
+   "median_ms": 1773.5,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "trae-cn/minimax-m4-max",
+   "median_ms": 1374.5,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "trae-cn/qwen3.8-flash",
+   "median_ms": 1413.5,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "trae-cn/qwen3.8-flash-max",
+   "median_ms": 3953.0,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "trae-cn/qwen3.8-max",
+   "median_ms": 2312.5,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "trae-cn/qwen3.8-max-max",
+   "median_ms": 2093.5,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "trae-cn/step-5-preview",
+   "median_ms": 1164.0,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "trae-cn/step-5-preview-max",
+   "median_ms": 2155.5,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "workbuddy-ai/auto",
+   "median_ms": 1711.0,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "workbuddy-ai/deepseek-v4.1-flash-sg",
+   "median_ms": 867.5,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "workbuddy-ai/glm-5.3",
+   "median_ms": 2296.5,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "workbuddy-ai/glm-5.3-flash",
+   "median_ms": 1835.5,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "workbuddy-ai/glm-5.4",
+   "median_ms": 1570.0,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "workbuddy-ai/hy4flash",
+   "median_ms": 2930.0,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "workbuddy-ai/hy4flash-free",
+   "median_ms": 2086.0,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "workbuddy-ai/hy4std",
+   "median_ms": 4570.0,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "workbuddy-ai/kimi-k3",
+   "median_ms": 8140.5,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "workbuddy-ai/max-model",
+   "median_ms": 2562.5,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "workbuddy-ai/minimax-m3.1-flash",
+   "median_ms": 3187.5,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "workbuddy-ai/minimax-m4",
+   "median_ms": 2554.5,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "workbuddy-ai/step-5",
+   "median_ms": 2359.5,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "workbuddy/deepseek-v4.1-flash",
+   "median_ms": 929.5,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "workbuddy/glm-5.3",
+   "median_ms": 1601.5,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "workbuddy/glm-5.3-flash",
+   "median_ms": 1094.0,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "workbuddy/glm-5.4",
+   "median_ms": 1460.5,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "workbuddy/hy4flash",
+   "median_ms": 8132.5,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "workbuddy/hy4flash-free",
+   "median_ms": 26336.0,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "workbuddy/hy4std",
+   "median_ms": 4101.5,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "workbuddy/kimi-k2.8-preview",
+   "median_ms": 1796.5,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "workbuddy/kimi-k3-1",
+   "median_ms": 2539.0,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "workbuddy/kimi-k3.1-pro",
+   "median_ms": 1789.0,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "workbuddy/mimo-v2.6-pro",
+   "median_ms": 1414.0,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "workbuddy/minimax-m3.1-flash",
+   "median_ms": 1445.5,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "workbuddy/minimax-m4",
+   "median_ms": 1211.0,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "workbuddy/space-bunny",
+   "median_ms": 1593.5,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": null,
+   "id": "workbuddy/step-5",
+   "median_ms": 1242.5,
+   "ok": 2,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "reliable"
+  },
+  {
+   "fail": "quota / rate limit (429)",
+   "id": "auto/deepseek-v4.1-flash-1214",
+   "median_ms": 47766.0,
+   "ok": 1,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "flaky"
+  },
+  {
+   "fail": "bad request (400, model rejects the call)",
+   "id": "auto/minimax-m3",
+   "median_ms": 1922.0,
+   "ok": 1,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "flaky"
+  },
+  {
+   "fail": "timeout / cancelled",
+   "id": "google/models/gemini-3.5-flash",
+   "median_ms": 48750.0,
+   "ok": 1,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "flaky"
+  },
+  {
+   "fail": "timeout / cancelled",
+   "id": "google/models/gemini-4-hydrogen",
+   "median_ms": 44875.0,
+   "ok": 1,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "flaky"
+  },
+  {
+   "fail": "timeout / cancelled",
+   "id": "intern-inkstone/Sage-A1.5-Taiyi",
+   "median_ms": 12296.0,
+   "ok": 1,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "flaky"
+  },
+  {
+   "fail": "timeout / cancelled",
+   "id": "kilo/nvidia/nemotron-3-ultra-550b-a55b:free",
+   "median_ms": 2062.0,
+   "ok": 1,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "flaky"
+  },
+  {
+   "fail": "quota / rate limit (429)",
+   "id": "mistral/ministral-14b-latest",
+   "median_ms": 25281.0,
+   "ok": 1,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "flaky"
+  },
+  {
+   "fail": "quota / rate limit (429)",
+   "id": "mistral/ministral-3b-latest",
+   "median_ms": 984.0,
+   "ok": 1,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "flaky"
+  },
+  {
+   "fail": "quota / rate limit (429)",
+   "id": "mistral/ministral-8b-latest",
+   "median_ms": 19422.0,
+   "ok": 1,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "flaky"
+  },
+  {
+   "fail": "quota / rate limit (429)",
+   "id": "modelscope/deepseek-ai/DeepSeek-V4.1-Flash-1214",
+   "median_ms": 16031.0,
+   "ok": 1,
+   "probes": 2,
+   "stream_ok": false,
+   "tools_ok": null,
+   "verdict": "flaky"
+  },
+  {
+   "fail": "timeout / cancelled",
+   "id": "nvidia/nvidia/ising-calibration-1.5-31b",
+   "median_ms": 81906.0,
+   "ok": 1,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "flaky"
+  },
+  {
+   "fail": "timeout / cancelled",
+   "id": "nvidia/nvidia/nemotron-3-ultra-550b-a55b",
+   "median_ms": 1766.0,
+   "ok": 1,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "flaky"
+  },
+  {
+   "fail": "timeout / cancelled",
+   "id": "qoder-cn/fast",
+   "median_ms": 672.0,
+   "ok": 1,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "flaky"
+  },
+  {
+   "fail": "timeout / cancelled",
+   "id": "qoder-cn/xmodel",
+   "median_ms": 62016.0,
+   "ok": 1,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "flaky"
+  },
+  {
+   "fail": "timeout / cancelled",
+   "id": "radeon-cloud/Gemma-4-31B-IT",
+   "median_ms": 85234.0,
+   "ok": 1,
+   "probes": 2,
+   "stream_ok": true,
+   "tools_ok": null,
+   "verdict": "flaky"
+  },
+  {
+   "fail": "quota / rate limit (429)",
+   "id": "agnes/agnes-image-2.5-flash",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "server error (502)",
+   "id": "auto/deepseek-v4-pro",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "bad request (400, model rejects the call)",
+   "id": "auto/deepseek-v4-pro-0813",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "not found (404)",
+   "id": "auto/ernie-5.5-flash-preview:free",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "bad request (400, model rejects the call)",
+   "id": "auto/glm-5.2",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "not found (404)",
+   "id": "auto/lfm-3-1.7b:free",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "server error (502)",
+   "id": "auto/ling-3.1-flash",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "not found (404)",
+   "id": "auto/particle-1:free",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "server error (502)",
+   "id": "auto/qwen4-max",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "quota / rate limit (429)",
+   "id": "autoclaw-cn/zaicoding_glm-5.3",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "quota / rate limit (429)",
+   "id": "autoclaw/zai_glm-5.4",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "quota / rate limit (429)",
+   "id": "aws-quick/advanced",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "quota / rate limit (429)",
+   "id": "aws-quick/smart",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "timeout / cancelled",
+   "id": "google/models/gemini-3.6-flash",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "timeout / cancelled",
+   "id": "google/models/gemini-3.8-flash",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "auth (403)",
+   "id": "imported/spark-x2.6",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "not found (404)",
+   "id": "kilo/baidu/ernie-5.5-flash-preview:free",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "not found (404)",
+   "id": "kilo/liquid/lfm-3-1.7b:free",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "not found (404)",
+   "id": "kilo/particle-ai/particle-1:free",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "not found (404)",
+   "id": "kilo/recursive/flint-v1.0:free",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "not found (404)",
+   "id": "kilo/reflection/beam-free",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "removed (410, model gone)",
+   "id": "nvidia/mistralai/mistral-large-4-1t-a52b",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "bad request (400, model rejects the call)",
+   "id": "nvidia/nvidia/nemotron-3.5-bolt-e4b",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "quota / rate limit (429)",
+   "id": "openrouter/baidu/ernie-5.5-flash-preview:free",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "quota / rate limit (429)",
+   "id": "openrouter/google/gemma-4-26b-a4b-it:free",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "quota / rate limit (429)",
+   "id": "openrouter/google/gemma-4-31b-it:free",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "quota / rate limit (429)",
+   "id": "openrouter/google/lyria-3-clip-preview",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "quota / rate limit (429)",
+   "id": "openrouter/google/lyria-3-pro-preview",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "quota / rate limit (429)",
+   "id": "openrouter/liquid/lfm-3-1.7b:free",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "quota / rate limit (429)",
+   "id": "openrouter/nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "quota / rate limit (429)",
+   "id": "openrouter/nvidia/nemotron-3-ultra-550b-a55b:free",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "quota / rate limit (429)",
+   "id": "openrouter/nvidia/nemotron-3.5-lightning:free",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "quota / rate limit (429)",
+   "id": "openrouter/nvidia/nemotron-3.5-super-vl:free",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "quota / rate limit (429)",
+   "id": "openrouter/openrouter/free",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "quota / rate limit (429)",
+   "id": "openrouter/particle-ai/particle-1:free",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "quota / rate limit (429)",
+   "id": "openrouter/recursive/flint-v1.1:free",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "quota / rate limit (429)",
+   "id": "openrouter/scaledown/toolcall:free",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "quota / rate limit (429)",
+   "id": "openrouter/stealth/tinsel-alpha",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "quota / rate limit (429)",
+   "id": "openrouter/~recursive/flint-latest:free",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "timeout / cancelled",
+   "id": "qoder-cn/dfmodel",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "timeout / cancelled",
+   "id": "qoder-cn/dmodel",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "timeout / cancelled",
+   "id": "qoder-cn/gfmodel",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "timeout / cancelled",
+   "id": "qoder-cn/gmodel",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "timeout / cancelled",
+   "id": "qoder-cn/gmodel_latest",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "timeout / cancelled",
+   "id": "qoder-cn/jmodel",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "timeout / cancelled",
+   "id": "qoder-cn/kmodel_latest",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "timeout / cancelled",
+   "id": "qoder-cn/mmodel",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "timeout / cancelled",
+   "id": "qoder-cn/mmodel_latest",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "timeout / cancelled",
+   "id": "qoder-cn/qfmodel",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "timeout / cancelled",
+   "id": "qoder-cn/qmodel_38max",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "timeout / cancelled",
+   "id": "qoder-cn/qmodel_latest",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "server error (502)",
+   "id": "qoder/ultimate",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "bad request (400, model rejects the call)",
+   "id": "qwencloud/MiniMax/MiniMax-M3",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "bad request (400, model rejects the call)",
+   "id": "qwencloud/MiniMax/MiniMax-M3.1-Flash",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "bad request (400, model rejects the call)",
+   "id": "qwencloud/ZHIPU/GLM-5.2",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "bad request (400, model rejects the call)",
+   "id": "qwencloud/ZHIPU/GLM-5.3",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "bad request (400, model rejects the call)",
+   "id": "qwencloud/ZHIPU/GLM-5.3-Flash",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "bad request (400, model rejects the call)",
+   "id": "qwencloud/ZHIPU/GLM-5.3-FlashX",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "bad request (400, model rejects the call)",
+   "id": "qwencloud/antdigital/Ling-3.1-flash",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "auth (403)",
+   "id": "qwencloud/cmaas-glm-5.3",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "bad request (400, model rejects the call)",
+   "id": "qwencloud/cmaas-qwen3.8-flash",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "bad request (400, model rejects the call)",
+   "id": "qwencloud/deepseek-v4-flash-0731",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "bad request (400, model rejects the call)",
+   "id": "qwencloud/deepseek-v4-pro",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "bad request (400, model rejects the call)",
+   "id": "qwencloud/deepseek-v4-pro-0813",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "bad request (400, model rejects the call)",
+   "id": "qwencloud/deepseek-v4.1-flash",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "bad request (400, model rejects the call)",
+   "id": "qwencloud/deepseek-v4.1-flash-1017",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "bad request (400, model rejects the call)",
+   "id": "qwencloud/glm-5.2",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "bad request (400, model rejects the call)",
+   "id": "qwencloud/glm-5.3",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "bad request (400, model rejects the call)",
+   "id": "qwencloud/glm-5.3-prime",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "bad request (400, model rejects the call)",
+   "id": "qwencloud/kimi-k3",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "bad request (400, model rejects the call)",
+   "id": "qwencloud/kimi-k3.1-pro",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "bad request (400, model rejects the call)",
+   "id": "qwencloud/kimi-k3.1-pro-prime",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "bad request (400, model rejects the call)",
+   "id": "qwencloud/kimi/kimi-k2.8-preview",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "bad request (400, model rejects the call)",
+   "id": "qwencloud/kimi/kimi-k3",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "bad request (400, model rejects the call)",
+   "id": "qwencloud/kimi/kimi-k3.1-pro",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "bad request (400, model rejects the call)",
+   "id": "qwencloud/kimi/kimi-k3.1-pro-highspeed",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "bad request (400, model rejects the call)",
+   "id": "qwencloud/qwen-flash",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "bad request (400, model rejects the call)",
+   "id": "qwencloud/qwen-long",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "bad request (400, model rejects the call)",
+   "id": "qwencloud/qwen-plus",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "bad request (400, model rejects the call)",
+   "id": "qwencloud/qwen-plus-latest",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "bad request (400, model rejects the call)",
+   "id": "qwencloud/qwen3-coder-flash",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "bad request (400, model rejects the call)",
+   "id": "qwencloud/qwen3.5-flash",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "not found (404)",
+   "id": "qwencloud/qwen3.5-plus",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "bad request (400, model rejects the call)",
+   "id": "qwencloud/qwen3.6-flash",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "bad request (400, model rejects the call)",
+   "id": "qwencloud/qwen3.6-plus",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "bad request (400, model rejects the call)",
+   "id": "qwencloud/qwen3.7-max",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "bad request (400, model rejects the call)",
+   "id": "qwencloud/qwen3.7-plus",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "bad request (400, model rejects the call)",
+   "id": "qwencloud/qwen3.8-flash",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "bad request (400, model rejects the call)",
+   "id": "qwencloud/qwen3.8-max",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "bad request (400, model rejects the call)",
+   "id": "qwencloud/qwen3.8-max-0902",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "bad request (400, model rejects the call)",
+   "id": "qwencloud/qwen4-max",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "bad request (400, model rejects the call)",
+   "id": "qwencloud/stepfun/step-5-preview",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "bad request (400, model rejects the call)",
+   "id": "qwencloud/vanchin/deepseek-v4-pro",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "bad request (400, model rejects the call)",
+   "id": "qwencloud/vanchin/deepseek-v4-pro-0813",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "bad request (400, model rejects the call)",
+   "id": "qwencloud/vanchin/deepseek-v4.1-flash",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "bad request (400, model rejects the call)",
+   "id": "qwencloud/vanchin/deepseek-v4.1-flash-1017",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "bad request (400, model rejects the call)",
+   "id": "qwencloud/xiaomi/mimo-v2.6-pro-ultraspeed",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "server error (502)",
+   "id": "qwenwork/deepseek-flash",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "server error (502)",
+   "id": "qwenwork/deepseek-v4-pro",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "quota / rate limit (429)",
+   "id": "qwenwork/flash",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "server error (502)",
+   "id": "qwenwork/glm-5.3",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "server error (502)",
+   "id": "qwenwork/glm-5.3-flash",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "server error (502)",
+   "id": "qwenwork/glm-5.4",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "server error (502)",
+   "id": "qwenwork/kimi-k3.1-pro",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "server error (502)",
+   "id": "qwenwork/ling-3.1-flash",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "server error (502)",
+   "id": "qwenwork/minimax-m3.1-flash",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "server error (502)",
+   "id": "qwenwork/minimax-m4",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "server error (502)",
+   "id": "qwenwork/pro",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "quota / rate limit (429)",
+   "id": "qwenwork/qwen3.8-flash",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "server error (502)",
+   "id": "qwenwork/qwen3.8-max-preview",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "server error (502)",
+   "id": "qwenwork/qwen4-max",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "server error (502)",
+   "id": "qwenwork/step-5",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "server error (503)",
+   "id": "sensenova-token-plan/sensenova-u1.6-lite",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "payment required (402, plan needed)",
+   "id": "tencent-cloud/deepseek-v4-pro-0813",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "payment required (402, plan needed)",
+   "id": "tencent-cloud/glm-5.3-flash",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "payment required (402, plan needed)",
+   "id": "tencent-cloud/glm-5v-turbo",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "payment required (402, plan needed)",
+   "id": "tencent-cloud/hunyuan-role-latest",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "payment required (402, plan needed)",
+   "id": "tencent-cloud/hunyuan-t1-vision-20250916",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "payment required (402, plan needed)",
+   "id": "tencent-cloud/hunyuan-turbos-vision-video-20250728",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "payment required (402, plan needed)",
+   "id": "tencent-cloud/hy-mt2-lite",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "payment required (402, plan needed)",
+   "id": "tencent-cloud/hy-mt2-plus",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "payment required (402, plan needed)",
+   "id": "tencent-cloud/hy-mt2-pro",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "payment required (402, plan needed)",
+   "id": "tencent-cloud/hy-role",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "payment required (402, plan needed)",
+   "id": "tencent-cloud/hy-vision-2.0-instruct",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "payment required (402, plan needed)",
+   "id": "tencent-cloud/hy3",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "payment required (402, plan needed)",
+   "id": "tencent-cloud/hy4-flash",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "payment required (402, plan needed)",
+   "id": "tencent-cloud/kimi-k2.6",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "payment required (402, plan needed)",
+   "id": "tencent-cloud/kimi-k2.7-code",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "payment required (402, plan needed)",
+   "id": "tencent-cloud/kimi-k2.7-code-highspeed",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "payment required (402, plan needed)",
+   "id": "tencent-cloud/kimi-k2.8-preview",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "payment required (402, plan needed)",
+   "id": "tencent-cloud/kimi-k3",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "payment required (402, plan needed)",
+   "id": "tencent-cloud/kimi-k3.1-pro",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "payment required (402, plan needed)",
+   "id": "tencent-cloud/mimo-v2.6-flash",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "payment required (402, plan needed)",
+   "id": "tencent-cloud/mimo-v2.6-pro",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "payment required (402, plan needed)",
+   "id": "tencent-cloud/minimax-m2.7",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "payment required (402, plan needed)",
+   "id": "tencent-cloud/minimax-m3",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "payment required (402, plan needed)",
+   "id": "tencent-cloud/minimax-m3.1-flash",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "payment required (402, plan needed)",
+   "id": "tencent-cloud/step-5-preview",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "quota / rate limit (429)",
+   "id": "trae-global/Dola-Seed-2.0-Code",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "quota / rate limit (429)",
+   "id": "trae-global/Dola-Seed-2.0-Code-max",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "auth (403)",
+   "id": "trae-global/gpt-5.2",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "auth (403)",
+   "id": "trae-global/gpt-5.4",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "auth (403)",
+   "id": "trae-global/kimi-k3",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "quota / rate limit (429)",
+   "id": "workbuddy-ai/deepseek-v4.1-flash",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  },
+  {
+   "fail": "quota / rate limit (429)",
+   "id": "yjmaas/deepseek-v4.1-flash",
+   "median_ms": null,
+   "ok": 0,
+   "probes": 2,
+   "stream_ok": null,
+   "tools_ok": null,
+   "verdict": "down"
+  }
+ ],
+ "schema": "modellens/audit@1",
+ "summary": {
+  "advertised": 359,
+  "alive": 214,
+  "alive_pct": 59.6,
+  "flaky": 15,
+  "latency_ms": {
+   "max": 85234.0,
+   "p50": 1937.5,
+   "p90": 8140.5
+  },
+  "never": 145,
+  "passes": 2,
+  "probed": 359,
+  "reliable": 199,
+  "stream": {
+   "known": 413,
+   "ok": 381
+  },
+  "tools": {
+   "known": 0,
+   "ok": 0
+  },
+  "ttft_ms": {
+   "p50": 1133.0
+  }
+ }
+}

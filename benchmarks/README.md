@@ -21,8 +21,10 @@ Source audit: [`audits/magpie-2026-12.json`](../audits/magpie-2026-12.json)
 ## 1. A model list is not a promise
 
 ```
-advertised 359 | answered at least once 214 (59.6%) | never answered 145 (40.4%)
+advertised 359 | audited 359 | non_chat 0
+chat sample 359 | answered at least once 214 (59.6%) | never answered 145 (40.4%)
 reliable 199 | flaky 15 | low_evidence 359
+among responders: stream succeeded at least once 201 | no stream success observed (tested) 13 | unknown 0
 ```
 
 **40% of the advertised catalogue never answered a single real request** in two

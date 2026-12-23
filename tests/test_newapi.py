@@ -8,6 +8,7 @@ import os
 import sys
 import tempfile
 import threading
+import time
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
@@ -155,6 +156,11 @@ class ClientTest(unittest.TestCase):
         bad = NA.NewAPIClient(self.srv.url, "nope", timeout=5)
         with self.assertRaises(NA.NewAPIError):
             bad.list_channels()
+
+    def test_optional_legacy_user_header(self):
+        self.assertEqual(NA.NewAPIClient("http://x", "tok", user_id=7)._headers()["New-Api-User"], "7")
+        self.assertNotIn("New-Api-User", NA.NewAPIClient("http://x", "tok")._headers())
+        self.assertNotIn("New-Api-User", self.client._headers())
 
 
 class HelperTest(unittest.TestCase):
@@ -317,10 +323,55 @@ class ApplyPruneTest(unittest.TestCase):
         self.srv.stop()
 
     def _prune(self):
+        # Exercise the write/rollback machinery with two verified removals.
+        self.srv.results[(1, 'm2')] = (False, 'model not found', 0.1)
         channels = self.client.list_channels()
         pairs = NA.probe_pairs(self.client, channels, passes=1)
         audit = NA.build_audit(self.srv.url, channels, pairs)
-        return NA.prune_candidates(audit)
+        self.backup_path = os.path.join(self.tmp, 'test.backup.json')
+        return NA.confirmed_prune(audit, self._previous(audit))
+
+    def _previous(self, audit):
+        return dict(audit, generated_at=time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(time.time()-7200)))
+
+    def test_unconfirmed_never_writes(self):
+        with self.assertRaises(ValueError):
+            NA.apply_prune(self.client, {'channels': []}, dry_run=False)
+        self.assertEqual(NA.main(['--base-url', self.srv.url, '--apply-prune']), 2)
+        self.assertEqual(self.srv.calls, [])
+        self.assertEqual(self.srv.updates, [])
+
+    def test_explicit_removal_accepts_real_newapi_wrapper_formats(self):
+        for result in (
+            {"ok": False, "error_code": "bad_response_status_code",
+             "message": "bad response status code 404, message: The model `x` does not exist or you do not have access to it., body: {}"},
+            {"ok": False, "error_code": "model_not_found",
+             "message": "bad response status code 404, message: The model `x` does not exist..., body: {}"},
+            {"ok": False, "error_code": "model_not_found", "message": ""},
+            {"ok": False, "error_code": "model_not_found", "message": "upstream error"},
+            {"ok": False, "error_code": None,
+             "message": "bad response status code 410, message: model removed, body: {}"},
+        ):
+            self.assertTrue(NA.explicit_removal(result), result)
+        for result in (
+            {"ok": False, "error_code": "bad_response_status_code",
+             "message": "bad response status code 404, message: upstream route not found, body: {}"},
+            {"ok": False, "error_code": "bad_response_status_code",
+             "message": "bad response status code 429, message: The model `x` does not exist, body: {}"},
+            {"ok": False, "error_code": "model_not_found",
+             "message": "bad response status code 429, message: rate limit, body: {}"},
+            {"ok": True, "error_code": "model_not_found", "message": "model not found"},
+            {"ok": False, "error_code": True, "message": "model not found"},
+        ):
+            self.assertFalse(NA.explicit_removal(result), result)
+
+    def test_ambiguous_failures_are_review_only(self):
+        for message in ('HTTP 404', 'HTTP 429', 'timeout', '502', 'not authorized', 'quota', 'model not found 429'):
+            self.assertFalse(NA.explicit_removal({'message': message}))
+        audit = NA.build_audit(self.srv.url, [], [])
+        for prior in (audit, dict(self._previous(audit), base_url='other')):
+            with self.assertRaises(ValueError):
+                NA.confirmed_prune(audit, prior)
 
     def test_dry_run_writes_nothing(self):
         prune = self._prune()
@@ -352,7 +403,7 @@ class ApplyPruneTest(unittest.TestCase):
         # The fake server rejects any extra field; apply succeeding proves the
         # minimal body is what goes over the wire.
         prune = self._prune()
-        report = NA.apply_prune(self.client, prune, dry_run=False)
+        report = NA.apply_prune(self.client, prune, dry_run=False, backup_path=self.backup_path)
         self.assertEqual(report.get("applied"), 2)
 
     def test_restore_puts_lists_back(self):
@@ -373,11 +424,15 @@ class ApplyPruneTest(unittest.TestCase):
         self.srv.results[(9, "bad1")] = (False, "HTTP 404", 0.1)
         self.srv.results[(9, "bad2")] = (False, "HTTP 404", 0.1)
         prune = self._prune()
-        report = NA.apply_prune(self.client, prune, dry_run=False)
+        self.assertNotIn(9, [p['channel_id'] for p in prune['channels']])
+        # Independently test the final guard if a previously healthy peer disappeared.
+        prune['channels'].append(dict(channel_id=9, name='deadend', remove_models=['bad1', 'bad2']))
+        report = NA.apply_prune(self.client, prune, dry_run=False, backup_path=self.backup_path)
         plan = [p for p in report["channels"] if p["channel_id"] == 9][0]
         self.assertEqual(plan["status"], "skip")
         self.assertEqual({c["id"]: c["models"] for c in self.srv.channels}[9], "bad1,bad2")
-        report2 = NA.apply_prune(self.client, prune, dry_run=False, allow_empty=True)
+        report2 = NA.apply_prune(self.client, prune, dry_run=False, allow_empty=True,
+                                 backup_path=self.backup_path + '.second')
         plan2 = [p for p in report2["channels"] if p["channel_id"] == 9][0]
         self.assertEqual(plan2["status"], "applied")
         self.assertEqual({c["id"]: c["models"] for c in self.srv.channels}[9], "")
@@ -386,31 +441,175 @@ class ApplyPruneTest(unittest.TestCase):
         prune = self._prune()
         # after the audit, the channel's list changed (model already removed)
         self.srv.channels[0]["models"] = "m1"
-        report = NA.apply_prune(self.client, prune, dry_run=False)
+        report = NA.apply_prune(self.client, prune, dry_run=False, backup_path=self.backup_path)
         plan = [p for p in report["channels"] if p["channel_id"] == 1][0]
         self.assertEqual(plan["status"], "skip")
         self.assertIn("changed", plan["reason"])
 
     def test_cli_apply_and_restore(self):
         js = os.path.join(self.tmp, "r.json")
+        prior = os.path.join(self.tmp, 'prior.json')
+        channels = self.client.list_channels()
+        audit = NA.build_audit(self.srv.url, channels, NA.probe_pairs(self.client, channels))
+        with open(prior, 'w', encoding='utf-8') as f:
+            json.dump(self._previous(audit), f)
         rc = NA.main(["--base-url", self.srv.url, "--token", "test-token",
                       "--json", js, "--out", os.path.join(self.tmp, "r.md"),
-                      "--apply-prune"])
+                      "--apply-prune", "--confirm-audit", prior])
         self.assertEqual(rc, 0)
-        self.assertEqual(self.srv.updates, [(1, "m1"), (2, "m1")])
+        self.assertEqual(self.srv.updates, [(2, "m1")])  # 429 stays listed
         backup_path = os.path.join(self.tmp, "r.backup.json")
         self.assertTrue(os.path.exists(backup_path))
         apply_doc = self._read_json(os.path.join(self.tmp, "r.apply.json"))
-        self.assertEqual(apply_doc["applied"], 2)
+        self.assertEqual(apply_doc["applied"], 1)
         rc2 = NA.main(["--base-url", self.srv.url, "--token", "test-token",
                        "--restore", backup_path])
         self.assertEqual(rc2, 0)
         by_id = {c["id"]: c for c in self.srv.channels}
         self.assertEqual(by_id[1]["models"], "m1,m2")
+        self.assertEqual(by_id[2]["models"], "m1,m3")
+
+    def test_confirmation_window_and_gateway_are_enforced(self):
+        channels = self.client.list_channels()
+        audit = NA.build_audit(self.srv.url, channels, NA.probe_pairs(self.client, channels))
+        now = time.time()
+        def prior(hours):
+            return dict(audit, generated_at=time.strftime(
+                '%Y-%m-%dT%H:%M:%SZ', time.gmtime(now - hours * 3600)))
+        for bad in (audit, prior(0.5), prior(8 * 24), prior(-2),
+                    dict(prior(2), generated_at='not-a-time'),
+                    dict(prior(2), schema='modellens/other@1'),
+                    dict(prior(2), base_url='http://other')):
+            with self.assertRaises(ValueError, msg=bad.get('generated_at')):
+                NA.confirmed_prune(audit, bad)
+        ok = NA.confirmed_prune(audit, prior(2))
+        self.assertTrue(ok['confirmed'])
+        self.assertEqual(ok['base_url'], self.srv.url)
+
+    def test_confirmed_plan_omits_rate_limited_and_only_accepts_explicit_removals(self):
+        self.srv.results[(1, 'm2')] = (False, 'model not found', 0.1)  # explicit
+        self.srv.results[(2, 'm3')] = (False, 'HTTP 429 rate limit', 0.1)  # ambiguous
+        channels = self.client.list_channels()
+        audit = NA.build_audit(self.srv.url, channels, NA.probe_pairs(self.client, channels))
+        plan = NA.confirmed_prune(audit, self._previous(audit))
+        by = {c['channel_id']: c['remove_models'] for c in plan['channels']}
+        # m2's explicit "model not found" is removable; the 429 on m3 is not.
+        self.assertEqual(by, {1: ['m2']})
+        # A generic 404 is not an explicit removal marker: it stays for review.
+        self.srv.results[(1, 'm2')] = (False, 'HTTP 404 upstream proxy error', 0.1)
+        self.srv.results[(2, 'm3')] = (False, 'model not found 404', 0.1)
+        generic = NA.build_audit(self.srv.url, channels, NA.probe_pairs(self.client, channels))
+        plan2 = NA.confirmed_prune(generic, self._previous(generic))
+        self.assertEqual({c['channel_id']: c['remove_models'] for c in plan2['channels']},
+                         {2: ['m3']})
+
+    def test_apply_refuses_unconfirmed_or_unbacked_plan(self):
+        prune = self._prune()
+        with self.assertRaises(ValueError):
+            NA.apply_prune(self.client, prune, dry_run=False, backup_path='')
+        with self.assertRaises(ValueError):
+            NA.apply_prune(self.client, dict(prune, base_url='http://other'),
+                           dry_run=False, backup_path=os.path.join(self.tmp, 'b.json'))
+        with self.assertRaises(ValueError):
+            NA.apply_prune(self.client, {'channels': prune['channels']},
+                           dry_run=False, backup_path=os.path.join(self.tmp, 'b.json'))
+        self.assertEqual(self.srv.updates, [])
+
+    def test_model_added_after_audit_is_preserved(self):
+        prune = self._prune()
+        self.srv.channels[0]['models'] = 'm1,m2,m9'
+        report = NA.apply_prune(self.client, prune, dry_run=False,
+                                backup_path=self.backup_path)
+        self.assertEqual(report['applied'], 2)
+        by_id = {c['id']: c for c in self.srv.channels}
+        self.assertEqual(by_id[1]['models'], 'm1,m9')
+        with open(self.backup_path, encoding='utf-8') as fh:
+            backup = json.load(fh)
+        self.assertEqual(backup['channels'][0]['before'], ['m1', 'm2', 'm9'])
+
+    def test_restore_refuses_foreign_gateway_or_drifted_channel(self):
+        prune = self._prune()
+        NA.apply_prune(self.client, prune, dry_run=False, backup_path=self.backup_path)
+        with open(self.backup_path, encoding='utf-8') as fh:
+            backup = json.load(fh)
+        foreign = dict(backup, base_url='http://other')
+        self.srv.updates.clear()
+        with self.assertRaises(NA.NewAPIError):
+            NA.restore_prune(self.client, foreign)
+        self.assertEqual(self.srv.updates, [])
+        legacy = {k: v for k, v in backup.items() if k != 'base_url'}
+        with self.assertRaises(NA.NewAPIError):
+            NA.restore_prune(self.client, legacy)
+        legacy_entry = dict(backup, channels=[{k: v for k, v in backup['channels'][0].items()
+                                                if k != 'after'}])
+        with self.assertRaises(NA.NewAPIError):
+            NA.restore_prune(self.client, legacy_entry)
+        self.assertEqual(self.srv.updates, [])
+        self.srv.channels[0]['models'] = 'm1,m2,m7'   # drifted away from before/after
+        report = NA.restore_prune(self.client, backup)
+        self.assertEqual(report['restored'], 1)      # channel 2 still matches 'after'
+        self.assertEqual(report['failed'], 1)
+        self.assertIn('changed since prune', report['channels'][0]['reason'])
+        self.assertEqual({c['id']: c['models'] for c in self.srv.channels}[1], 'm1,m2,m7')
 
     def _read_json(self, path):
         with open(path, encoding="utf-8") as fh:
             return json.load(fh)
+
+
+class MainGuardTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.srv = FakeNewAPI(
+            [ch(1, "alpha", ["m1", "m2"]), ch(2, "beta", ["m1", "m3"])],
+            {(1, "m1"): (True, "", 0.1), (1, "m2"): (False, "model not found 404", 0.2),
+             (2, "m1"): (True, "", 0.3), (2, "m3"): (False, "HTTP 429 rate limit", 0.1)})
+
+    def tearDown(self):
+        self.srv.stop()
+
+    def paths(self):
+        return ["--base-url", self.srv.url, "--token", "test-token",
+                "--json", os.path.join(self.tmp, "r.json"),
+                "--out", os.path.join(self.tmp, "r.md")]
+
+    def write(self, name, doc):
+        path = os.path.join(self.tmp, name)
+        with open(path, "w", encoding="utf-8") as fh:
+            json.dump(doc, fh)
+        return path
+
+    def test_confirm_audit_path_collision_or_missing_returns_2(self):
+        js = os.path.join(self.tmp, "r.json")
+        rc = NA.main(["--base-url", self.srv.url, "--token", "test-token",
+                      "--json", js, "--out", os.path.join(self.tmp, "r.md"),
+                      "--apply-prune", "--confirm-audit", js])
+        self.assertEqual(rc, 2)
+        rc = NA.main(["--base-url", self.srv.url, "--token", "test-token",
+                      "--json", js, "--out", os.path.join(self.tmp, "r.md"),
+                      "--apply-prune", "--confirm-audit", os.path.join(self.tmp, "missing.json")])
+        self.assertEqual(rc, 2)
+        self.assertEqual(self.srv.calls, [])
+        self.assertEqual(self.srv.updates, [])
+
+    def test_bad_confirmation_content_returns_2_without_writes(self):
+        prior = self.write("prior.json", {"schema": "modellens/newapi-audit@1"})
+        rc = NA.main(self.paths() + ["--apply-prune", "--confirm-audit", prior])
+        self.assertEqual(rc, 2)
+        self.assertEqual(self.srv.updates, [])
+
+    def test_restore_rejects_bad_schema_and_reports_foreign_backup(self):
+        bogus = self.write("bogus.json", {"schema": "something-else"})
+        self.assertEqual(NA.main(["--base-url", self.srv.url, "--restore", bogus]), 2)
+        missing = os.path.join(self.tmp, "missing.json")
+        self.assertEqual(NA.main(["--base-url", self.srv.url, "--restore", missing]), 2)
+        foreign = self.write("foreign.json", {
+            "schema": NA.BACKUP_SCHEMA, "base_url": "http://other",
+            "channels": [{"channel_id": 1, "name": "alpha",
+                          "before": ["m1", "m2"], "after": ["m1"]}]})
+        self.assertEqual(NA.main(["--base-url", self.srv.url, "--restore", foreign]), 1)
+        self.assertEqual(self.srv.updates, [])
+        self.assertEqual(self.srv.calls, [])   # restore never probes
 
 
 if __name__ == "__main__":

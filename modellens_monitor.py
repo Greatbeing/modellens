@@ -255,14 +255,8 @@ def derive_states(rows: list[dict], endpoint: str) -> dict:
     failure row has become the latest one.
     """
     states: dict[str, dict] = {}
-    for row in rows:
+    for row in sorted(rows, key=lambda r: r.get("probed_at") or ""):
         if row.get("endpoint") != endpoint:
-            continue
-        # A Cloudflare 1010 "browser's signature" rejection is about *our*
-        # probe client, not the model. It must not overwrite a good state with
-        # "down" or freeze a never-probed model for --structural-interval;
-        # leave the previous state (or unknown) alone and try again next pass.
-        if ml.is_client_block(row):
             continue
         model = row.get("model")
         if not isinstance(model, str) or not model:
@@ -270,7 +264,26 @@ def derive_states(rows: list[dict], endpoint: str) -> dict:
         ts = ml._parse_ts(row.get("probed_at"))
         ts_val = ts if ts is not None else 0.0
         prev = states.get(model)
+        # A Cloudflare 1010 "browser's signature" rejection is about *our*
+        # probe client, not the model. It must not overwrite a good state with
+        # "down". Remember when the client was rejected so pick_due can back
+        # off instead of retrying the same blocked ids every pass and starving
+        # the rest of the catalogue.
+        if ml.is_client_block(row):
+            if ts is not None and (prev is None or ts > (prev.get("blocked_ts") or 0.0)):
+                base = dict(prev) if prev is not None else {
+                    "state": STATE_UNKNOWN, "probed_at": None, "probed_ts": None,
+                    "last_ok_at": None}
+                base["blocked_ts"] = ts
+                base["blocked_at"] = row.get("probed_at")
+                states[model] = base
+            continue
         if prev is not None and ts_val < (prev.get("probed_ts") or 0.0):
+            continue
+        if row.get("error_type") == "non_chat":
+            states[model] = {"state": STATE_UNKNOWN, "non_chat": True,
+                             "probed_at": row.get("probed_at"), "probed_ts": ts,
+                             "last_ok_at": (prev or {}).get("last_ok_at")}
             continue
         ok = bool(row.get("ok"))
         states[model] = {
@@ -334,7 +347,8 @@ def pick_due(models: list[str], states: dict, now: float,
              alive_interval: float, down_interval: float,
              structural_interval: float | None = None,
              usage_interval: float | None = None,
-             exclude: tuple[str, ...] = ()) -> list[tuple[str, str]]:
+             exclude: tuple[str, ...] = (),
+             client_block_interval: float | None = None) -> list[tuple[str, str]]:
     """Due models, never-probed first, then oldest-probed first.
 
     With ``structural_interval`` set, a model whose last failure was structural
@@ -348,20 +362,31 @@ def pick_due(models: list[str], states: dict, now: float,
     can still prove it.
     """
     structural_interval = down_interval if structural_interval is None else structural_interval
-    out: list[tuple[str, str, float]] = []
+    client_block_interval = alive_interval if client_block_interval is None else client_block_interval
+    out: list[tuple[str, str, float, int]] = []
     needles = tuple(str(x).lower() for x in exclude if x)
     for model in models:
         if needles and any(x in model.lower() for x in needles):
             continue
         st = states.get(model)
+        if st and st.get("non_chat"):
+            continue
         state = st["state"] if st else STATE_UNKNOWN
         last_ts = st.get("probed_ts") if st else None
+        blocked_ts = st.get("blocked_ts") if st else None
+        # Wait out a short backoff whenever the latest attempt was rejected by
+        # our client. Without it, blocked ids stay "due" every pass and can
+        # monopolise the batch, starving the rest of the catalogue.
+        last_was_block = blocked_ts is not None and (last_ts is None or blocked_ts > last_ts)
+        if last_was_block and now - blocked_ts < client_block_interval:
+            continue
+        retry = 1 if (state == STATE_UNKNOWN and last_was_block) else 0
         interval = interval_for(st, alive_interval, down_interval, structural_interval,
                                 usage_interval)
         if state == STATE_UNKNOWN or last_ts is None or now - last_ts >= interval:
-            out.append((model, state, last_ts if last_ts is not None else 0.0))
-    out.sort(key=lambda t: (0 if t[1] == STATE_UNKNOWN else 1, t[2], t[0]))
-    return [(m, s) for m, s, _ in out]
+            out.append((model, state, last_ts if last_ts is not None else 0.0, retry))
+    out.sort(key=lambda t: (0 if t[1] == STATE_UNKNOWN else 1, t[3], t[2], t[0]))
+    return [(m, s) for m, s, _, _ in out]
 
 
 def build_status(gateway: str, models: list[str], states: dict, now: float,
@@ -372,7 +397,8 @@ def build_status(gateway: str, models: list[str], states: dict, now: float,
                  structural_interval: float | None = None,
                  passive: dict | None = None,
                  usage_interval: float | None = None,
-                 excluded: set | None = None) -> dict:
+                 excluded: set | None = None,
+                 client_block_interval: float | None = None) -> dict:
     """The live status document (schema modellens/status@1).
 
     ``advertised`` is the gateway's full catalog size; ``monitored`` is the
@@ -387,6 +413,7 @@ def build_status(gateway: str, models: list[str], states: dict, now: float,
     """
     version = version or ml.SERVER_VERSION
     structural_interval = down_interval if structural_interval is None else structural_interval
+    client_block_interval = alive_interval if client_block_interval is None else client_block_interval
     excluded = excluded or set()
     entries = []
     counts = {STATE_ALIVE: 0, STATE_DOWN: 0, STATE_UNKNOWN: 0}
@@ -410,22 +437,31 @@ def build_status(gateway: str, models: list[str], states: dict, now: float,
             "state": state,
             "fail": st.get("fail") if st else None,
             "fail_status": st.get("status") if st else None,
-            "evidence": "usage" if from_usage else ("probe" if st else None),
+            "evidence": "usage" if from_usage else (
+                "probe" if st and state in (STATE_ALIVE, STATE_DOWN) else None),
             "latency_ms": st.get("latency_ms") if st else None,
             "probed_at": st.get("probed_at") if st else None,
             "last_ok_at": st.get("last_ok_at") if st else None,
         }
-        if model in excluded:
+        if st and st.get("non_chat"):
+            entry.update(probe="non_chat", next_due_at=None, evidence=None)
+        elif model in excluded:
             # Say plainly that this model is not in the probe queue; a due time
             # in the past would read as "about to be checked".
             entry["probe"] = "excluded"
             entry["next_due_at"] = None
         elif state == STATE_UNKNOWN or not st or st.get("probed_ts") is None:
-            entry["next_due_at"] = _now_iso(now)
+            retry_at = (st.get("blocked_ts") + client_block_interval
+                        if st and st.get("blocked_ts") is not None else None)
+            entry["next_due_at"] = _now_iso(max(now, retry_at) if retry_at is not None else now)
         else:
             interval = interval_for(st, alive_interval, down_interval, structural_interval,
                                     usage_interval)
-            entry["next_due_at"] = _now_iso(st["probed_ts"] + interval)
+            next_ts = st["probed_ts"] + interval
+            blocked_ts = st.get("blocked_ts")
+            if blocked_ts is not None and blocked_ts > (st.get("probed_ts") or 0.0):
+                next_ts = max(next_ts, blocked_ts + client_block_interval)
+            entry["next_due_at"] = _now_iso(next_ts)
         entries.append(entry)
     order = {STATE_ALIVE: 0, STATE_DOWN: 1, STATE_UNKNOWN: 2}
     entries.sort(key=lambda e: (order[e["state"]], e["id"]))
@@ -551,13 +587,15 @@ class Monitor:
                  keep_transitions: int = 100, now_fn=time.time,
                  sleep_fn=time.sleep, out=None, usage_log: str = "",
                  usage_max_age_s: float = 86400.0, usage_interval: float = 86400.0,
-                 no_probe: tuple[str, ...] = (), status_interval: float = 300.0):
+                 no_probe: tuple[str, ...] = (), status_interval: float = 300.0,
+                 client_block_interval: float = 900.0):
         self.ctx = ctx
         self.ep = ep
         self.status_path = status_path
         self.alive_interval = alive_interval
         self.down_interval = down_interval
         self.structural_interval = structural_interval
+        self.client_block_interval = max(0.0, float(client_block_interval))
         self.batch = max(1, int(batch))
         self.tick = tick
         self.pace = pace
@@ -734,6 +772,9 @@ class Monitor:
         if self.check_tools and row.get("ok"):
             row["tools_ok"] = ml.probe_tools(self.ep, model)
         self.ctx.store.append([row])
+        if row.get("error_type") == "non_chat" or ml.is_client_block(row):
+            self._log(f"{self.ep.name}/{model}: no chat evidence ({row.get('error_type')})")
+            return row
         new_state = STATE_ALIVE if row.get("ok") else STATE_DOWN
         tail = "" if new_state == STATE_ALIVE else f" ({ml._failure_class(row)})"
         self._log(f"{self.ep.name}/{model}: {new_state} {row.get('latency_ms')}ms{tail}")
@@ -787,7 +828,8 @@ class Monitor:
         models = self.models(now)
         due = pick_due(models, states, now, self.alive_interval, self.down_interval,
                        self.structural_interval, self.usage_interval,
-                       exclude=self.no_probe)
+                       exclude=self.no_probe,
+                       client_block_interval=self.client_block_interval)
         probed = 0
         for model, old_state in due[:self.batch]:
             self.probe_one(model, old_state)
@@ -822,7 +864,8 @@ class Monitor:
                               structural_interval=self.structural_interval,
                               passive=passive,
                               usage_interval=self.usage_interval if self.usage_log else None,
-                              excluded=excluded)
+                              excluded=excluded,
+                              client_block_interval=self.client_block_interval)
         sig = self._status_signature(status)
         if (sig == self._status_sig and self.status_interval > 0
                 and now - self._status_ts < self.status_interval):
@@ -871,6 +914,10 @@ def main(argv: list[str] | None = None) -> int:
                          "to probe every down model the same")
     ap.add_argument("--batch", type=int, default=5,
                     help="max models to probe per pass (default 5)")
+    ap.add_argument("--client-block-interval", type=float, default=900.0,
+                    help="seconds before retrying a model whose last attempt was rejected "
+                         "by the probe client (default 900); prevents blocked ids from "
+                         "starving the rest of the catalogue")
     ap.add_argument("--tick", type=float, default=10.0,
                     help="seconds to sleep between passes (default 10)")
     ap.add_argument("--pace", type=float, default=0.0,
@@ -934,7 +981,8 @@ def main(argv: list[str] | None = None) -> int:
         contains=args.contains, webhook=args.webhook,
         usage_log=args.usage_log, usage_max_age_s=args.usage_max_age,
         usage_interval=args.usage_interval, no_probe=tuple(args.no_probe),
-        status_interval=args.status_interval)
+        status_interval=args.status_interval,
+        client_block_interval=args.client_block_interval)
     sys.stderr.write(
         f"modellens-monitor: {ep.name} — alive every {args.alive_interval:g}s, "
         f"down every {args.down_interval:g}s, batch {args.batch}\n")

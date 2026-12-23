@@ -19,7 +19,46 @@ import json
 import re
 import sys
 
-VERDICTS = ("reliable", "flaky", "down")
+VERDICTS = ("reliable", "flaky", "down", "blocked")
+CHECKS = ("chat", "visible", "exact", "stream", "complete", "tools", "json")
+
+
+def parse_require(value) -> tuple:
+    """Normalize --require (comma text or list); reject unknown check names."""
+    if value is None:
+        return ()
+    if isinstance(value, str):
+        raw = value.split(",")
+    elif isinstance(value, (list, tuple, set)):
+        raw = []
+        for item in value:
+            if not isinstance(item, str):
+                raise ValueError("require must be check names (strings)")
+            raw.extend(item.split(","))
+    else:
+        raise ValueError("require must be comma-separated check names")
+    names = tuple(dict.fromkeys(part.strip().lower() for part in raw if part.strip()))
+    unknown = [name for name in names if name not in CHECKS]
+    if unknown:
+        raise ValueError(f"unknown check(s): {', '.join(unknown)} "
+                         f"(use {', '.join(CHECKS)})")
+    return names
+
+
+def check_passed(row: dict, name: str) -> bool:
+    """New audits carry checks.<name>.last; old audits carry boolean fields.
+
+    Old fields mean "at least one pass observed", not "the latest pass" —
+    accept True only, and never infer chronology from them.
+    """
+    checks = row.get("checks")
+    if isinstance(checks, dict):
+        item = checks.get(name)
+        if isinstance(item, dict) and "last" in item:
+            return item.get("last") is True
+    if name == "chat":
+        return bool(row.get("ok"))
+    return row.get(name + "_ok") is True
 
 
 def load_audit(path: str) -> dict:
@@ -31,19 +70,24 @@ def load_audit(path: str) -> dict:
 
 
 def select_models(audit: dict, keep=("reliable", "flaky"), min_success=None,
-                  exclude=None) -> list:
+                  exclude=None, require=()) -> list:
     """Models worth configuring, best-evidenced first.
 
     Sorted by `success_lower` — the 95% Wilson lower bound — so a model proven
     over several probes outranks one that answered a single lucky request.
     """
     pattern = re.compile(exclude) if exclude else None
+    required = set(parse_require(require))
     chosen = []
     for row in audit["models"]:
+        if not isinstance(row, dict):
+            continue
         model_id = row.get("id")
         if not isinstance(model_id, str):
             continue
         if row.get("verdict") not in keep:
+            continue
+        if required and not all(check_passed(row, k) for k in required | {"chat"}):
             continue
         if min_success is not None:
             bound = row.get("success_lower")
@@ -105,16 +149,21 @@ def main() -> int:
     ap.add_argument("--prefix", default="openai/",
                     help="LiteLLM provider prefix (default openai/ for OpenAI-compatible)")
     ap.add_argument("--limit", type=int, default=None, help="keep at most N models")
+    ap.add_argument('--require', default='', help='comma-separated required checks, e.g. stream,tools')
     args = ap.parse_args()
 
     keep = tuple(k.strip() for k in args.keep.split(",") if k.strip())
     unknown = [k for k in keep if k not in VERDICTS]
     if unknown:
         raise SystemExit(f"unknown verdict(s): {', '.join(unknown)} (use {', '.join(VERDICTS)})")
+    try:
+        require = parse_require(args.require)
+    except ValueError as exc:
+        raise SystemExit(f"invalid --require: {exc}")
 
     audit = load_audit(args.audit)
     rows = select_models(audit, keep=keep, min_success=args.min_success,
-                         exclude=args.exclude)
+                         exclude=args.exclude, require=require)
     if args.limit is not None:
         rows = rows[:args.limit]
     sys.stdout.write(render(rows, args.base_url, args.api_key_env, args.prefix))

@@ -18,8 +18,9 @@ ModelLens runs on a machine that holds gateway API keys and admin tokens, so:
   audit outputs are in `.gitignore`; check before committing.
 - **Admin tokens**: `modellens-newapi --token` is a New API admin credential.
   It is sent only to the `--base-url` you give it. `--apply-prune` changes
-  channel model lists — review candidates first; a backup is written before any
-  update and `--restore` writes it back.
+  channel model lists, only for explicit model-level failures confirmed in two
+  same-gateway audits via `--confirm-audit`; a backup is written first and
+  `--restore` verifies the gateway and channel model lists before writing back.
 - **Untrusted gateway responses**: a gateway controls the model ids, model
   metadata and error text ModelLens stores and prints. Treat those as data, not
   as instructions; the JSON report is the machine-readable form.
