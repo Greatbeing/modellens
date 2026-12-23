@@ -797,6 +797,21 @@ class PassiveUsageTest(unittest.TestCase):
         self.assertEqual(ev2, {})          # nothing new to read
         self.assertEqual(off, off2)
 
+    def test_incomplete_trailing_line_is_retried_until_complete(self):
+        first = (json.dumps(self.entry("gw/model-first")) + "\n").encode("utf-8")
+        second = (json.dumps(self.entry("gw/model-second")) + "\n").encode("utf-8")
+        cut = len(second) // 2
+        with open(self.log, "wb") as fh:
+            fh.write(first + second[:cut])
+        ev, off = MON.read_usage(self.log, 0, 86400.0, self.NOW, "gw")
+        self.assertEqual(set(ev), {"gw/model-first"})
+        self.assertEqual(off, len(first))
+        with open(self.log, "ab") as fh:
+            fh.write(second[cut:])
+        ev2, off2 = MON.read_usage(self.log, off, 86400.0, self.NOW, "gw")
+        self.assertEqual(set(ev2), {"gw/model-second"})
+        self.assertEqual(off2, len(first + second))
+
     def test_rotated_log_restarts_from_zero(self):
         self.write_log(self.entry("gw/model-f"))
         _, off = MON.read_usage(self.log, 0, 86400.0, self.NOW, "gw")

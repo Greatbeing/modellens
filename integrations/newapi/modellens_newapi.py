@@ -278,7 +278,7 @@ def probe_pairs(client: NewAPIClient, channels: list[dict], passes: int = 1,
         pairs = pairs[:limit]
 
     results: list[dict] = []
-    for p in range(passes):
+    for _ in range(passes):
         for pair in pairs:
             r = client.test_channel_model(pair["channel_id"], pair["model"])
             key = (pair["channel_id"], pair["model"])

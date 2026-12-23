@@ -77,7 +77,9 @@ CLIENT_BLOCK_MARKERS = (
     "browser's signature",
     "browser's tls signature",
     "error 1010",
+    "error code: 1010",
 )
+RAW_SNIPPET_LIMIT = 8000
 
 
 def is_client_block(row: dict) -> bool:
@@ -88,6 +90,24 @@ def is_client_block(row: dict) -> bool:
         return False
     text = str(row.get("error") or "").lower()
     return any(marker in text for marker in CLIENT_BLOCK_MARKERS)
+
+
+def _raw_response_text(body) -> str:
+    """The non-JSON response body wrapped by _maybe_json, if any."""
+    if isinstance(body, dict) and set(body) == {"raw"}:
+        raw = body.get("raw")
+        return raw if isinstance(raw, str) else ""
+    return ""
+
+
+def _is_client_block_body(status: int, body) -> bool:
+    """Detect a client block on the full raw body, not only the error snippet."""
+    if status not in (403, "403"):
+        return False
+    text = _raw_response_text(body).lower()
+    return bool(text) and any(marker in text for marker in CLIENT_BLOCK_MARKERS)
+
+
 # A per-read socket timeout is not a deadline: a gateway that sends an SSE
 # keep-alive every 30s resets it forever, and the audit hangs mid-catalog
 # (observed on a real 359-model run, stuck 18+ minutes on one model). This caps
@@ -203,7 +223,19 @@ def _maybe_json(raw: str):
     try:
         return json.loads(raw)
     except Exception:
-        return {"raw": raw[:500]}
+        # Keep enough raw HTML to recognise a Cloudflare block page even when
+        # the fingerprint text follows a large inline stylesheet. If the
+        # marker sits past the snippet, append just that window for detection;
+        # error text itself is still truncated where it is shown.
+        snippet = raw[:RAW_SNIPPET_LIMIT]
+        if len(raw) > RAW_SNIPPET_LIMIT:
+            lowered = raw.lower()
+            for marker in CLIENT_BLOCK_MARKERS:
+                pos = lowered.find(marker)
+                if pos >= 0 and pos + len(marker) > RAW_SNIPPET_LIMIT:
+                    snippet += " " + raw[max(0, pos - 120):pos + 180]
+                    break
+        return {"raw": snippet}
 
 
 # --------------------------------------------------------------------------
@@ -588,6 +620,12 @@ def _failure_message(status: int, body, reason: str) -> tuple[str, str | None]:
                 return m[:300], None
         elif err:
             return str(err)[:300], None
+    raw = " ".join(_raw_response_text(body).split())
+    if raw:
+        if status == 200:
+            return (f"HTTP 200 without a valid completion "
+                    f"({reason or 'invalid body'}): {raw}")[:300], None
+        return f"HTTP {status}: {raw}"[:300], None
     if status == 200:
         return f"HTTP 200 without a valid completion ({reason or 'invalid body'})", None
     return f"HTTP {status}", None
@@ -763,7 +801,7 @@ def probe_model(ep: Endpoint, model: str, check_stream: bool = True) -> dict:
         text, etype = _failure_message(status, body, reason)
         out["error"] = text
         out["error_type"] = etype
-        if is_client_block(out):
+        if is_client_block(out) or _is_client_block_body(status, body):
             out["error_type"] = "client_blocked"
         if status in (400, 404, 422):
             named = _type_from_error(text)
@@ -1484,6 +1522,31 @@ def tool_list_models(ctx: Context, args: dict) -> str:
 
 
 PROBE_HARD_DEADLINE_S = PROBE_TIMEOUT + PROBE_SSE_DEADLINE_S + 20
+PROBE_AUX_HARD_DEADLINE_S = PROBE_TIMEOUT * 2 + 20
+
+
+def _call_with_deadline(fn, *args):
+    """Run one auxiliary check in a daemon thread, bounded in wall-clock time.
+
+    A socket timeout is per read, so a gateway dripping bytes can exceed it
+    forever. Returns (finished, value); a timed-out worker is abandoned.
+    """
+    box: dict = {}
+
+    def work():
+        try:
+            box["value"] = fn(*args)
+        except BaseException as exc:  # re-raised in the caller, never swallowed
+            box["exc"] = exc
+
+    th = threading.Thread(target=work, daemon=True)
+    th.start()
+    th.join(PROBE_AUX_HARD_DEADLINE_S)
+    if th.is_alive():
+        return False, None
+    if "exc" in box:
+        raise box["exc"]
+    return True, box.get("value")
 
 
 def _probe_one(ep: Endpoint, model: str, check_tools: bool, check_stream: bool = True) -> dict:
@@ -1513,7 +1576,8 @@ def _probe_one(ep: Endpoint, model: str, check_tools: bool, check_stream: bool =
     else:
         row = box["row"]
     if check_tools and row["ok"]:
-        row["tools_ok"] = probe_tools(ep, model)
+        finished, tools_ok = _call_with_deadline(probe_tools, ep, model)
+        row["tools_ok"] = tools_ok if finished else None
     mark = "ok" if row["ok"] else f"FAIL({row['status']})"
     extra = f" tools={'yes' if row.get('tools_ok') else 'no'}" if check_tools else ""
     stream_extra = ""
@@ -1566,7 +1630,8 @@ def plan_or_stop(args, plan):
 def checked_probe(ep, model, tools, stream, check_json):
     row = _probe_one(ep, model, tools, stream)
     if check_json and row.get("ok"):
-        row["json_ok"] = probe_json(ep, model)
+        finished, json_ok = _call_with_deadline(probe_json, ep, model)
+        row["json_ok"] = json_ok if finished else None
     return row
 
 
@@ -1926,7 +1991,8 @@ def build_audit(endpoint: str, advertised: int, rows: list[dict],
                                       groups["flaky"], groups["down"])
     medians = [median(m["lats"]) for m in working if m["lats"]]
     ttft_medians = [median(m["ttfts"]) for m in working if m["ttfts"]]
-    thin = [m for m in probed_models if m["n"] < MIN_EVIDENCE]
+    thin = [m for m in probed_models
+            if m["checks"]["chat"]["tested"] < MIN_EVIDENCE]
 
     def ms(v):
         return "-" if v is None else (f"{v / 1000:.1f}s" if v >= 10000 else f"{v:.0f}ms")
@@ -1999,15 +2065,16 @@ def build_audit(endpoint: str, advertised: int, rows: list[dict],
 
     def result(m):
         verdict = _audit_verdict(m)
+        tested = m["checks"]["chat"]["tested"]
         if verdict == "non_chat":
             return f"non-chat ({m['type']})"
         if verdict == "blocked":
             return "blocked by client (no model evidence)"
         if verdict == "down":
             return f"down: {m['fail']}"
-        if m["n"] == 1:
+        if tested == 1 and m["n"] == 1:
             return "ok"
-        if m["ok"] == m["n"]:
+        if m["ok"] == tested:
             return "reliable"
         return "flaky"
 
@@ -2016,12 +2083,13 @@ def build_audit(endpoint: str, advertised: int, rows: list[dict],
               "| --- | --- | --- | --- | --- | --- | --- | --- |"]
     yn = {True: "yes", False: "no", None: "-"}
     for m in sorted(models, key=sort_key):
+        tested = m["checks"]["chat"]["tested"]
         med = median(m["lats"]) if m["lats"] else None
         ttft = median(m["ttfts"]) if m["ttfts"] else None
         stream = yn.get(m["stream_ok"] > 0, "-") if m["stream_n"] else "-"
         tools = yn.get(m["tools_ok"] > 0, "-") if m["tools_n"] else "-"
-        lines.append(f"| `{m['model']}`{' *' if m['n'] < MIN_EVIDENCE else ''} | {m['type']} "
-                     f"| {result(m)} | {m['ok']}/{m['n']} | {ms(med)} | {ms(ttft)} "
+        lines.append(f"| `{m['model']}`{' *' if tested < MIN_EVIDENCE else ''} | {m['type']} "
+                     f"| {result(m)} | {m['ok']}/{tested} | {ms(med)} | {ms(ttft)} "
                      f"| {stream} | {tools} |")
     if thin:
         lines += ["", f"`*` fewer than {MIN_EVIDENCE} probes — a snapshot, not a verdict."]
@@ -2110,7 +2178,7 @@ def build_audit_json(endpoint: str, advertised: int, rows: list[dict],
             "stream_ok": (m["stream_ok"] > 0) if m["stream_n"] else None,
             "tools_ok": (m["tools_ok"] > 0) if m["tools_n"] else None,
             "fail": m["fail"],
-            "low_evidence": m["n"] < MIN_EVIDENCE,
+            "low_evidence": m["checks"]["chat"]["tested"] < MIN_EVIDENCE,
         })
 
     return {

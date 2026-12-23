@@ -351,6 +351,26 @@ class CapabilityEvidenceTest(unittest.TestCase):
         self.assertIn("blocked by client (no model evidence)", md)
         self.assertNotIn("down: client blocked", md)
 
+    def test_mixed_blocked_rows_use_evaluated_chat_denominator_in_both_formats(self):
+        rows = [probe_row(True, timestamp=100 + i, latency=100.0) for i in range(2)]
+        rows += [probe_row(False, timestamp=200 + i, status=403,
+                           error_type="client_blocked",
+                           error="blocked based on your browser's signature")
+                 for i in range(3)]
+        doc = M.build_audit_json("gw", 1, rows, generated_at=iso(300))
+        m = doc["models"][0]
+        self.assertEqual(m["verdict"], "reliable")
+        self.assertEqual(m["ok"], 2)
+        self.assertEqual(m["probes"], 5)
+        self.assertEqual(m["checks"]["chat"]["tested"], 2)
+        # Client-blocked rows are not model evidence and cannot fill the floor.
+        self.assertTrue(m["low_evidence"])
+        md = M.build_audit("gw", 1, rows, generated_at="T")
+        row_line = next(ln for ln in md.splitlines() if ln.startswith("| `m`"))
+        self.assertIn("| reliable | 2/2 |", row_line)
+        self.assertIn("| `m` * |", row_line)
+        self.assertIn("fewer than 5 probes", md)
+
 
 class RecommendRequirementsTest(unittest.TestCase):
     def setUp(self):

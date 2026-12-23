@@ -425,6 +425,25 @@ class ProbeValidationTest(unittest.TestCase):
         self.assertEqual(etype, "dns_error")
         self.assertIn("no such host", text)
 
+    def test_html_403_cloudflare_block_is_recognized_end_to_end(self):
+        # The real transport returns {"raw": html} for non-JSON error pages.
+        # The client-block marker can sit past the 300-char error snippet, so
+        # probe_model must inspect the raw body before classifying the row.
+        html = ("<!DOCTYPE html><html><head><title>Attention Required! | Cloudflare"
+                "</title><style>" + "x" * 9000 + "</style></head><body>"
+                "<h1>Sorry, you have been blocked</h1>"
+                "<p>error code: 1010</p></body></html>")
+        ep = M.Endpoint({"name": "gw", "base_url": "http://x/v1"})
+        with mock.patch.object(M, "_post", return_value=(
+                403, M._maybe_json(html), 12.0)):
+            row = M.probe_model(ep, "gpt-4.1", check_stream=False)
+        self.assertFalse(row["ok"])
+        self.assertEqual(row["status"], 403)
+        self.assertEqual(row["error_type"], "client_blocked")
+        self.assertTrue(M.is_client_block(row))
+        self.assertIn("client blocked", M._failure_class(row))
+        self.assertTrue(row["error"].startswith("HTTP 403:"))
+
 
 class StreamProbeTest(unittest.TestCase):
     """_probe_stream_sse against a stubbed SSE transport."""
@@ -1172,6 +1191,35 @@ class DeadlinesTest(unittest.TestCase):
         with mock.patch.object(M, "probe_model", side_effect=RuntimeError("boom")):
             with self.assertRaises(RuntimeError):
                 M._probe_one(ep, "m", False, True)
+
+    def test_tools_check_times_out_instead_of_hanging(self):
+        ep = M.Endpoint({"name": "e", "base_url": "http://e/v1"})
+        good = {"model": "m", "endpoint": "e", "ok": True, "status": 200,
+                "latency_ms": 5.0}
+
+        def slow(*a, **k):
+            time.sleep(5)
+            return True
+
+        with mock.patch.object(M, "probe_model", return_value=dict(good)), \
+             mock.patch.object(M, "probe_tools", side_effect=slow), \
+             mock.patch.object(M, "PROBE_AUX_HARD_DEADLINE_S", 0.2):
+            row = M._probe_one(ep, "m", True, False)
+        self.assertTrue(row["ok"])
+        self.assertIsNone(row["tools_ok"])
+
+    def test_json_check_times_out_instead_of_hanging(self):
+        ep = M.Endpoint({"name": "e", "base_url": "http://e/v1"})
+
+        def slow(*a, **k):
+            time.sleep(5)
+            return True
+
+        with mock.patch.object(M, "_probe_one", return_value={"ok": True}), \
+             mock.patch.object(M, "probe_json", side_effect=slow), \
+             mock.patch.object(M, "PROBE_AUX_HARD_DEADLINE_S", 0.2):
+            row = M.checked_probe(ep, "m", False, False, True)
+        self.assertIsNone(row["json_ok"])
 
 
 class FailureClassTest(unittest.TestCase):

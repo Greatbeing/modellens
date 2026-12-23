@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- Probe client-block detection now inspects non-JSON 403 bodies end to end,
+  including Cloudflare `error code: 1010` markers past the error snippet, and
+  audit Markdown/JSON use the evaluated chat denominator consistently for
+  verdicts, the `ok` column and `low_evidence`.
+- Monitor `read_usage` leaves an unterminated trailing JSONL record unconsumed
+  so it is retried and read once the writer finishes appending the line.
+- Proxy client disconnects during relay are counted as `client_cancelled` and
+  no longer recorded as model failures; SSE `usage` objects split across socket
+  reads are still parsed for cost accounting.
+- Optional tool and JSON follow-up probes run under a wall-clock deadline
+  instead of hanging on a gateway that drips bytes.
+
 ## 0.3.0 - 2026-12-23
 
 ### Behaviour change / upgrade note

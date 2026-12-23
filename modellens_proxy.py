@@ -909,6 +909,9 @@ def _usage_of(obj) -> dict | None:
             "completion": int(completion) if isinstance(completion, (int, float)) else None}
 
 
+MAX_SSE_USAGE_BUFFER = 1 << 20
+
+
 def usage_from_sse(chunk: bytes) -> dict | None:
     """Usage from an SSE chunk (OpenAI sends it in a late chunk with usage).
 
@@ -1252,7 +1255,7 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         try:
             self.wfile.write(body)
-        except (BrokenPipeError, ConnectionAbortedError):
+        except (BrokenPipeError, ConnectionAbortedError, ConnectionResetError):
             pass
 
     def _authorized(self) -> bool:
@@ -1459,12 +1462,13 @@ class Handler(BaseHTTPRequestHandler):
                         cand, decision, attempts, fallback_from).items()}})
 
             self.app.sticky.set(sticky_key, cand.id)
-            ok, total_ms, ttft_ms, usage, reusable = self._relay(
+            ok, total_ms, ttft_ms, usage, _reusable = self._relay(
                 up, cand, decision, attempts, fallback_from, need)
             cost = compute_cost(cand.pricing, usage)
-            self.app.record(self._outcome(cand, up, ok, need, decision,
-                                          len(attempts), total_ms, ttft_ms,
-                                          usage, cost))
+            if ok is not None:      # None = client hung up, not a model failure
+                self.app.record(self._outcome(cand, up, ok, need, decision,
+                                              len(attempts), total_ms, ttft_ms,
+                                              usage, cost))
             self.app.note_usage(cand.model, usage, cost)
             return None
 
@@ -1482,24 +1486,39 @@ class Handler(BaseHTTPRequestHandler):
     # -- relaying -------------------------------------------------------
     def _relay(self, up: Upstream, cand: Cand, decision: dict,
                attempts: list[dict], fallback_from: str | None,
-               need: Need) -> tuple[bool, float, float | None, dict | None, bool]:
-        """Relay the upstream response. Returns (ok, total_ms, ttft, usage, reusable)."""
+               need: Need) -> tuple[bool | None, float, float | None, dict | None, bool]:
+        """Relay the upstream response. Returns (ok, total_ms, ttft, usage, reusable).
+
+        ok is None when the client disconnected mid-response; that is not a
+        model failure and is not recorded as one.
+        """
         started = time.monotonic()
         resp = up.resp
         headers = self._routing_headers(cand, decision, attempts, fallback_from)
         ctype = (resp.getheader("Content-Type") if resp is not None else None)
         ttft: float | None = None
         usage: dict | None = None
+        sse_pending = b""
         reusable = False
+        client_gone = (BrokenPipeError, ConnectionAbortedError, ConnectionResetError)
+
+        def cancelled():
+            # The client left: stop paying for the rest of the stream.
+            self.app.bump("errors", reason="client_cancelled")
+            return None, (time.monotonic() - started) * 1000.0, ttft, usage, False
+
         try:
             if need.stream:
-                self.send_response(resp.status)
-                self.send_header("Content-Type", ctype or "text/event-stream")
-                self.send_header("Cache-Control", "no-cache")
-                self.send_header("Transfer-Encoding", "chunked")
-                for k, v in headers.items():
-                    self.send_header(k, v)
-                self.end_headers()
+                try:
+                    self.send_response(resp.status)
+                    self.send_header("Content-Type", ctype or "text/event-stream")
+                    self.send_header("Cache-Control", "no-cache")
+                    self.send_header("Transfer-Encoding", "chunked")
+                    for k, v in headers.items():
+                        self.send_header(k, v)
+                    self.end_headers()
+                except client_gone:
+                    return cancelled()
                 while True:
                     chunk = read_chunk(resp)
                     if not chunk:
@@ -1507,11 +1526,27 @@ class Handler(BaseHTTPRequestHandler):
                     if ttft is None:
                         ttft = (time.monotonic() - started) * 1000.0
                     if usage is None:
-                        usage = usage_from_sse(chunk)
-                    self.wfile.write(b"%x\r\n%s\r\n" % (len(chunk), chunk))
+                        # SSE lines can span socket reads; parse only complete
+                        # lines so a late usage object split across chunks is
+                        # still accounted for.
+                        sse_pending += chunk
+                        complete, sep, sse_pending = sse_pending.rpartition(b"\n")
+                        if sep:
+                            usage = usage_from_sse(complete + sep)
+                        if len(sse_pending) > MAX_SSE_USAGE_BUFFER:
+                            sse_pending = sse_pending[-65536:]
+                    try:
+                        self.wfile.write(b"%x\r\n%s\r\n" % (len(chunk), chunk))
+                        self.wfile.flush()
+                    except client_gone:
+                        return cancelled()
+                if usage is None and sse_pending:
+                    usage = usage_from_sse(sse_pending)
+                try:
+                    self.wfile.write(b"0\r\n\r\n")
                     self.wfile.flush()
-                self.wfile.write(b"0\r\n\r\n")
-                self.wfile.flush()
+                except client_gone:
+                    return cancelled()
                 reusable = True
             else:
                 data = resp.read(MAX_RESPONSE + 1)
@@ -1529,19 +1564,18 @@ class Handler(BaseHTTPRequestHandler):
                 cost = compute_cost(cand.pricing, usage)
                 if cost is not None:
                     headers["X-Modellens-Cost-USD"] = str(cost)
-                self.send_response(resp.status)
-                self.send_header("Content-Type", ctype or "application/json")
-                self.send_header("Content-Length", str(len(data)))
-                for k, v in headers.items():
-                    self.send_header(k, v)
-                self.end_headers()
-                self.wfile.write(data)
-                self.wfile.flush()
+                try:
+                    self.send_response(resp.status)
+                    self.send_header("Content-Type", ctype or "application/json")
+                    self.send_header("Content-Length", str(len(data)))
+                    for k, v in headers.items():
+                        self.send_header(k, v)
+                    self.end_headers()
+                    self.wfile.write(data)
+                    self.wfile.flush()
+                except client_gone:
+                    return cancelled()
             return True, up.opened_ms + (time.monotonic() - started) * 1000.0, ttft, usage, reusable
-        except (BrokenPipeError, ConnectionAbortedError):
-            # The client left: stop paying for the rest of the stream.
-            self.app.bump("errors", reason="client_cancelled")
-            return False, (time.monotonic() - started) * 1000.0, ttft, usage, False
         except Exception as exc:
             err_type, _ = ml._classify_network_error(exc)
             self.app.bump("errors", reason=f"relay_{err_type}")

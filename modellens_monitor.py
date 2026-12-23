@@ -127,13 +127,22 @@ def read_usage(path: str, offset: int, max_age_s: float, now: float,
                 raw = fh.readline()
                 if not raw:
                     break
-                offset = fh.tell()
+                terminated = raw.endswith(b"\n")
                 if not raw.strip():
-                    continue
+                    if terminated:
+                        offset = fh.tell()
+                        continue
+                    break
                 try:
                     obj = json.loads(raw.decode("utf-8", "replace"))
                 except ValueError:
-                    continue
+                    if terminated:
+                        offset = fh.tell()
+                        continue
+                    # A writer may still be appending this last line. Leave the
+                    # offset before it so the next pass reads the whole record.
+                    break
+                offset = fh.tell()
                 if not isinstance(obj, dict):
                     continue
                 if is_synthetic_usage(obj):

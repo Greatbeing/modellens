@@ -16,6 +16,7 @@ import tempfile
 import threading
 import time
 import unittest
+from unittest import mock
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -700,6 +701,129 @@ class StreamingTest(ProxyHarness):
         self.assertTrue(row["ok"])
         self.assertTrue(row["stream"])
         self.assertIsNotNone(row["ttft_ms"])
+
+    def test_usage_object_split_across_chunks_is_still_accounted(self):
+        class StreamResponse:
+            status = 200
+            will_close = True
+
+            def __init__(self):
+                self.chunks = [
+                    b'data: {"choices":[{"delta":{"content":"hi"}}]}\n\n',
+                    b'data: {"choices":[],"usage":{"prompt_tokens":12,',
+                    b'"completion_tokens":3}}\n\ndata: [DONE]\n\n',
+                ]
+
+            def getheader(self, name):
+                return "text/event-stream"
+
+            def read1(self, n):
+                return self.chunks.pop(0) if self.chunks else b""
+
+            def close(self):
+                pass
+
+        class Writer:
+            def __init__(self):
+                self.data = bytearray()
+
+            def write(self, data):
+                self.data.extend(data)
+
+            def flush(self):
+                pass
+
+        handler = object.__new__(P.Handler)
+        handler.app = self.app
+        handler.headers = {}
+        handler.wfile = Writer()
+        handler._routing_headers = lambda *a, **k: {}
+        handler.send_response = lambda *a, **k: None
+        handler.send_header = lambda *a, **k: None
+        handler.end_headers = lambda: None
+        cand = self.app.table().candidates[0]
+        up = P.Upstream(conn=None, resp=StreamResponse(), model="chatter",
+                        status=200, opened_ms=5.0, endpoint="gw")
+        ok, _ms, _ttft, usage, _reusable = P.Handler._relay(
+            handler, up, cand, {"profile": "capable", "reason": "only_candidate"},
+            [], None, P.Need(stream=True))
+        self.assertTrue(ok)
+        self.assertEqual(usage, {"prompt": 12, "completion": 3})
+
+
+class ClientDisconnectOutcomeTest(ProxyHarness):
+    models = {"m": {"stream": True}}
+
+    @staticmethod
+    def history(store):
+        _rows(store, "gw", "m", latency=100.0)
+
+    @staticmethod
+    def _handler(app, exc):
+        handler = object.__new__(P.Handler)
+        handler.app = app
+        handler.headers = {}
+
+        class BrokenWriter:
+            def write(self, data):
+                raise exc()
+
+            def flush(self):
+                pass
+
+        handler.wfile = BrokenWriter()
+        handler._routing_headers = lambda *a, **k: {}
+        handler.send_response = lambda *a, **k: None
+        handler.send_header = lambda *a, **k: None
+        handler.end_headers = lambda: None
+        return handler
+
+    @staticmethod
+    def _stream_upstream():
+        class StreamResponse:
+            status = 200
+            will_close = True
+
+            def __init__(self):
+                self.chunks = [b'data: {"choices":[{"delta":{"content":"hi"}}]}\n\n']
+
+            def getheader(self, name):
+                return "text/event-stream"
+
+            def read1(self, n):
+                return self.chunks.pop(0) if self.chunks else b""
+
+            def close(self):
+                pass
+
+        return P.Upstream(conn=None, resp=StreamResponse(), model="m",
+                          status=200, opened_ms=5.0, endpoint="gw")
+
+    def test_client_disconnect_marks_relay_cancelled_not_failed(self):
+        cand = self.app.table().candidates[0]
+        decision = {"profile": "capable", "reason": "only_candidate"}
+        for exc in (BrokenPipeError, ConnectionAbortedError, ConnectionResetError):
+            handler = self._handler(self.app, exc)
+            result = P.Handler._relay(handler, self._stream_upstream(), cand,
+                                      decision, [], None, P.Need(stream=True))
+            self.assertIsNone(result[0], exc)
+        counters = self.app.snapshot_counters()
+        self.assertEqual(counters["by_reason"].get("client_cancelled"), 3)
+
+    def test_client_disconnect_is_not_recorded_as_model_failure(self):
+        handler = self._handler(self.app, BrokenPipeError)
+        cand = self.app.table().candidates[0]
+        decision = {"profile": "capable", "reason": "only_candidate",
+                    "degraded": False, "note": None, "ladder": [cand],
+                    "skipped": [], "eligible": 1, "need": {}}
+        body = {"model": "auto:capable", "stream": True,
+                "messages": [{"role": "user", "content": "hi"}]}
+        with mock.patch.object(P, "open_upstream",
+                               return_value=self._stream_upstream()):
+            P.Handler._forward(handler, body, decision, P.Need(stream=True))
+        self.assertEqual(self.proxy_rows(model="m"), [])
+        counters = self.app.snapshot_counters()
+        self.assertEqual(counters["by_reason"].get("client_cancelled"), 1)
 
 
 class CapabilityE2ETest(ProxyHarness):

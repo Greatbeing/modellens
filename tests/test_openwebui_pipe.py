@@ -124,7 +124,7 @@ class FailOpenTest(unittest.TestCase):
             async def models():
                 return ["a/one", "a/two"]
 
-            async def failed():
+            async def failed(failure=failure):
                 if failure == "unreachable":
                     raise httpx_error()
                 return {"schema": "modellens/audit@1", "models": []}

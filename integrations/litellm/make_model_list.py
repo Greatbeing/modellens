@@ -159,7 +159,7 @@ def main() -> int:
     try:
         require = parse_require(args.require)
     except ValueError as exc:
-        raise SystemExit(f"invalid --require: {exc}")
+        raise SystemExit(f"invalid --require: {exc}") from exc
 
     audit = load_audit(args.audit)
     rows = select_models(audit, keep=keep, min_success=args.min_success,
