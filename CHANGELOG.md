@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.3.0 - Unreleased (local candidate, 2026-12-23)
+## 0.3.0 - 2026-12-23
 
 ### Added
 - **Offline evidence tools** (no network, discovery or credentials):
