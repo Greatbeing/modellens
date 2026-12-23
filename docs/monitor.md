@@ -18,7 +18,7 @@ modellens-monitor --config config.json --data history.json --status status.json
 | `down`, transient (429, timeout, 5xx) | `--down-interval` (default 21600s) | can recover by itself |
 | `down`, structural (400/402/403/404/410) | `--structural-interval` (default 86400s) | removed, unpaid, unauthorised, or refuses chat: waiting will not change it |
 | non-chat model (embedding/image/audio, labelled `non_chat`) | never (due list excludes it) | a chat probe would always fail; it is not a dead chat model |
-| state proven by real traffic (`--usage-log`) | `--usage-interval` (default 86400s) | its traffic **is** the probe |
+| state proven by real traffic (`--usage-log`) | `--usage-interval` (default 10800s) | its traffic **is** the probe |
 
 Among due models, unknown ones first, then oldest-probed first. A single pass
 probes up to `--batch` (default 5) and sleeps `--tick` between passes; `--once`
@@ -58,7 +58,11 @@ of guessed executable names:
   about the model; an upstream "Arrearage" that arrives as HTTP 400 is a
   payment problem, not a model rejecting chat);
 - either way that model is then probed only every `--usage-interval`
-  (default 24h).
+  (default 10800s). It must stay below `STALE_AFTER_HOURS` (6h): `recommend`
+  and the proxy score from the probe history, which passive evidence never
+  enters, so a traffic-proven model still needs a real probe row inside that
+  bar. These two defaults used to disagree (24h against 6h), which made a
+  traffic-proven model routable for only a quarter of every interval.
 
 Only the newest sample per model is kept, so a busy gateway cannot flood the
 history file. `--usage-max-age` (default 86400s) ignores old entries.
@@ -133,7 +137,7 @@ JSON `{"gateway": ..., "at": ..., "model": ..., "from": ..., "to": ...,
 | `--webhook URL` | — | POST transitions/catalog changes |
 | `--usage-log PATH` | — | gateway usage log for passive evidence (Magpie format) |
 | `--usage-max-age` | 86400 | ignore usage entries older than this |
-| `--usage-interval` | 86400 | probe interval for traffic-proven models |
+| `--usage-interval` | 10800 | probe interval for traffic-proven models; keep it below the 6h routing freshness bar |
 
 ## status.json in one glance
 
@@ -167,7 +171,8 @@ deployments in this project run that way.
 
 ## Honest limits
 
-- Passive evidence says "worked within the last 24h", not "works this second".
+- Passive evidence says "worked within the last `--usage-interval`" (default 3h),
+  not "works this second".
   A traffic-proven model that breaks is exposed by the next real request — which
   is usually sooner than the 4h active interval; a model with no traffic is
   bounded by its active interval.

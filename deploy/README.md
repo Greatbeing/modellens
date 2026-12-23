@@ -113,7 +113,10 @@ liveness you can read for free. Magpie writes one request per line to
 error type; ModelLens reads it from a byte offset and treats every entry as
 evidence. A model that answered a real user request is proven alive without a
 probe, a failure there records why, and either way that model is then probed only
-every `--usage-interval` (default 24h) — its traffic is the probe.
+every `--usage-interval` (default 3h) — its traffic is the probe. Keep that
+below the 6h routing freshness bar: `recommend` and the proxy score from probe
+rows, which passive evidence never enters, so the model still needs a fresh
+probe to stay routable.
 
 On a 359-model catalogue this covered 260 models in 24 hours and cut active
 probes by 72%. Client cancellations are not evidence (they say nothing about the

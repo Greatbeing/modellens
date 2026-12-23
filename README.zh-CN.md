@@ -163,7 +163,7 @@ modellens-monitor --config config.json --data history.json --status status.json
 - **串行**——一次一个探测，诚实的设置（并发测试中会造成自己打自己的 429）。`--batch` 限制每次 pass 探测多少模型。
 - **状态跃迁**——`alive → down` 与 `down → alive` 记录在 `status.json`（最近 100 条）并打印；`--webhook URL` 会把每条 POST 为 JSON。
 - **目录变化**——每个 `--discover-interval`（默认 600 秒）重新读 `/models` 并与上一次列表做 diff：新出现的模型记入 `catalog.changes`（并向 `--webhook` POST `{"event":"catalog",…}`），下一轮就会探测它——新上架的免费模型还没有证据，所以排在最前。被移除的模型从列表消失。
-- **被动证据，零 token**——`--usage-log` 指向网关自己的请求日志（Magpie 的 `~/.config/magpie/usage.jsonl`）。真实客户端的请求才是证据：刚回答过的模型无需探测即证明存活，失败记录下原因；之后它只每 `--usage-interval`（默认 86400 秒）探测一次。**探测流量不是证据**——ModelLens 自己的主动探测（`agent: Python-urllib`）和 Magpie 的 provider 测试（`agent: magpie` / `source: probe`）会被跳过，否则探测就会把自己认证成“真实流量”。日志按字节偏移读取，每个模型只保留最新样本。真实客户端流量可能很稀疏：在一份 359 个模型的审计目录上，24 小时内只覆盖 **5 个模型（1.4%）**，所以除非用户真的会调用很多模型，否则探测仍是主要证据。此前的 72.4% 统计包含了自身探测，现已撤回。
+- **被动证据，零 token**——`--usage-log` 指向网关自己的请求日志（Magpie 的 `~/.config/magpie/usage.jsonl`）。真实客户端的请求才是证据：刚回答过的模型无需探测即证明存活，失败记录下原因；之后它只每 `--usage-interval`（默认 10800 秒）探测一次——必须短于路由的 6 小时新鲜度门槛，否则被真实流量证明的模型会在两次探测之间失去可路由证据。**探测流量不是证据**——ModelLens 自己的主动探测（`agent: Python-urllib`）和 Magpie 的 provider 测试（`agent: magpie` / `source: probe`）会被跳过，否则探测就会把自己认证成“真实流量”。日志按字节偏移读取，每个模型只保留最新样本。真实客户端流量可能很稀疏：在一份 359 个模型的审计目录上，24 小时内只覆盖 **5 个模型（1.4%）**，所以除非用户真的会调用很多模型，否则探测仍是主要证据。此前的 72.4% 统计包含了自身探测，现已撤回。
 - **两个文件**——`status.json`（schema `modellens/status@1`）和 `status.md`。
 
 `--once` 探测最多 `--batch` 个到期模型，写状态后退出（适合 cron / systemd-timer）。`--no-stream` 把每次探测的请求数减半；`--contains` 用模型 ID 子串限制监控范围。

@@ -827,6 +827,25 @@ class PassiveUsageTest(unittest.TestCase):
                          [("m", MON.STATE_ALIVE)])
         self.assertEqual(MON.pick_due(["m"], states, self.NOW, 14400, 21600, 86400, 86400), [])
 
+    def test_default_passive_interval_keeps_the_model_routable(self):
+        # recommend and the proxy score only the probe history; passive
+        # evidence is merged into status.json but never appended to the store.
+        # So a traffic-proven model needs a real probe row inside
+        # STALE_AFTER_HOURS to stay routable, and the passive re-probe interval
+        # must be shorter than that bar. The old 24h default against a 6h bar
+        # left such a model routable for a quarter of every interval.
+        bar = M.STALE_AFTER_HOURS * 3600.0
+        self.assertLess(MON.USAGE_INTERVAL, bar)
+        self.assertLess(self.make_monitor().usage_interval, bar)
+        # And it really is re-probed early enough: four hours after the traffic
+        # sample it is due, so a probe lands before the bar expires.
+        states = {"m": {"state": MON.STATE_ALIVE, "probed_ts": self.NOW - 4 * 3600,
+                        "probed_at": iso(self.NOW - 4 * 3600), "source": "usage"}}
+        self.assertEqual(
+            MON.pick_due(["m"], states, self.NOW, 14400, 21600, 86400,
+                         MON.USAGE_INTERVAL),
+            [("m", MON.STATE_ALIVE)])
+
     def test_status_reports_which_states_came_from_traffic(self):
         states = {"seen": {"state": MON.STATE_ALIVE, "probed_ts": self.NOW - 60,
                            "probed_at": iso(self.NOW - 60), "source": "usage",

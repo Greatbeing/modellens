@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.1 - 2026-12-23
+
+### Fixed
+- **The monitor's passive re-probe interval now stays inside the routing freshness bar.** 0.3.0 made routing refuse success evidence older than 6 h (`STALE_AFTER_HOURS`), but `--usage-interval` still defaulted to 24 h. A model proven alive by real traffic was therefore re-probed only once a day, while `recommend` and the proxy — which score from the probe history and never from passive evidence — saw its newest success age past 6 h and marked it `stale` (never recommended) for 18 of every 24 hours. Measured on the local 509-model gateway: 74 models were `stale`, 15 of them traffic-proven. The default is now `USAGE_INTERVAL = STALE_AFTER_HOURS / 2` (3 h, 10800 s), and the monitor warns at startup when `--alive-interval` or `--usage-interval` is at or above the bar. Docs and READMEs updated. One test.
+
 ## 0.3.0 - 2026-12-23
 
 ### Behaviour change / upgrade note

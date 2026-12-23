@@ -37,6 +37,19 @@ KEEP_CATALOG_EVENTS = 100
 # 85% of the down models were in this group.
 STRUCTURAL_STATUSES = frozenset({400, 402, 403, 404, 410})
 
+# How often a model proven by real traffic is re-probed.
+#
+# The two halves of the tool read liveness differently. The monitor merges
+# passive evidence into status.json, but ``modellens.build_ranking`` (which
+# ``recommend`` and the proxy both score from) reads only the probe history
+# store, and passive evidence is never appended there: it is a derived, bounded
+# map of the newest sample per model, not a log of probes. So a traffic-proven
+# model still needs a real probe row dated inside ``ml.STALE_AFTER_HOURS`` to
+# stay routable. Against the old 24h default and a 6h bar, such a model had
+# routable evidence for 6 hours out of every 24. Half the bar keeps it routable
+# continuously, with a full interval of margin for a slow or stalled pass.
+USAGE_INTERVAL = ml.STALE_AFTER_HOURS * 3600.0 / 2.0
+
 
 def _now_iso(now: float | None = None) -> str:
     return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() if now is None else now))
@@ -586,7 +599,7 @@ class Monitor:
                  check_tools: bool = False, contains: str = "", webhook: str = "",
                  keep_transitions: int = 100, now_fn=time.time,
                  sleep_fn=time.sleep, out=None, usage_log: str = "",
-                 usage_max_age_s: float = 86400.0, usage_interval: float = 86400.0,
+                 usage_max_age_s: float = 86400.0, usage_interval: float = USAGE_INTERVAL,
                  no_probe: tuple[str, ...] = (), status_interval: float = 300.0,
                  client_block_interval: float = 900.0):
         self.ctx = ctx
@@ -947,9 +960,12 @@ def main(argv: list[str] | None = None) -> int:
                          "are never probed")
     ap.add_argument("--usage-max-age", type=float, default=86400.0,
                     help="ignore usage entries older than this many seconds (default 86400)")
-    ap.add_argument("--usage-interval", type=float, default=86400.0,
+    ap.add_argument("--usage-interval", type=float, default=USAGE_INTERVAL,
                     help="seconds between probes for a model that real traffic has "
-                         "already proven (default 86400): its traffic is the probe")
+                         f"already proven (default {USAGE_INTERVAL:.0f}): its traffic is "
+                         "the probe. Keep this below modellens.STALE_AFTER_HOURS "
+                         "(6h), or a traffic-proven model loses routable evidence "
+                         "between probes")
     args = ap.parse_args(argv)
 
     for stream in (sys.stdout, sys.stderr):
@@ -986,6 +1002,17 @@ def main(argv: list[str] | None = None) -> int:
     sys.stderr.write(
         f"modellens-monitor: {ep.name} — alive every {args.alive_interval:g}s, "
         f"down every {args.down_interval:g}s, batch {args.batch}\n")
+    # ``recommend`` and the proxy score only the probe history, so a model whose
+    # newest probe row is older than this bar is unroutable no matter what
+    # status.json says. An interval at or above the bar therefore leaves a
+    # working model out of routing between probes — say so at startup instead
+    # of letting the two disagree silently.
+    bar = ml.STALE_AFTER_HOURS * 3600.0
+    if args.alive_interval >= bar or (args.usage_log and args.usage_interval >= bar):
+        sys.stderr.write(
+            "modellens-monitor: warning — an interval at or above "
+            f"{ml.STALE_AFTER_HOURS:g}h leaves a working model unroutable between "
+            "probes (recommend and the proxy only score probe rows)\n")
     if args.usage_log:
         sys.stderr.write(f"modellens-monitor: passive evidence from {args.usage_log}\n")
     if args.no_probe:

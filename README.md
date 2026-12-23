@@ -226,7 +226,9 @@ modellens-monitor --config config.json --data history.json --status status.json
   request log (Magpie's `~/.config/magpie/usage.jsonl`). A request from a real
   client is evidence: a model that just answered is proven alive without a
   probe, and a failure there records why; it is then probed only every
-  `--usage-interval` (default 86400s). **Probe traffic is not evidence** — rows
+  `--usage-interval` (default 10800s — kept below the 6h routing freshness bar,
+  or a traffic-proven model would lose routable evidence between probes).
+  **Probe traffic is not evidence** — rows
   from ModelLens's own active probes (`agent: Python-urllib`) and Magpie's
   provider tests (`agent: magpie` / `source: probe`) are skipped, otherwise a
   probe would certify itself as "real traffic". The log is read from a byte
