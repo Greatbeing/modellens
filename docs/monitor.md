@@ -17,6 +17,7 @@ modellens-monitor --config config.json --data history.json --status status.json
 | `alive` | `--alive-interval` (default 3600s) | freshness costs one request each |
 | `down`, transient (429, timeout, 5xx) | `--down-interval` (default 21600s) | can recover by itself |
 | `down`, structural (400/402/403/404/410) | `--structural-interval` (default 86400s) | removed, unpaid, unauthorised, or refuses chat: waiting will not change it |
+| non-chat model (embedding/image/audio, labelled `non_chat`) | never (due list excludes it) | a chat probe would always fail; it is not a dead chat model |
 | state proven by real traffic (`--usage-log`) | `--usage-interval` (default 86400s) | its traffic **is** the probe |
 
 Among due models, unknown ones first, then oldest-probed first. A single pass
@@ -83,6 +84,22 @@ with the previous list:
 - an empty/failed discovery is ignored — a network hiccup is not "everything
   was removed".
 
+## Non-chat models and client-side blocks
+
+Rows classified `non_chat` never cause an `alive → down` transition or a
+webhook. They remain in the catalogue as `state: "unknown"` with
+`probe: "non_chat"`, `evidence: null` and `next_due_at: null`, and `pick_due`
+skips them so a chat probe is not wasted on an embedding or image model.
+Rows where the probe *client* was rejected (`is_client_block`, e.g. Cloudflare
+1010 browser-signature blocks) never change the reported state, cause a
+transition or trigger a webhook: they leave any prior `alive`/`down` state
+untouched, and a model with no prior evidence stays `state: "unknown"` with
+`evidence: null`. To stop blocked ids from filling every pass and starving the
+rest of the catalogue, a model whose latest attempt was rejected by the client
+waits `--client-block-interval` (default 900 s) before being retried; a
+blocked-only model also sorts after never-probed models. If it keeps being
+blocked, the limitation is the probe client, not a model failure.
+
 ## Transitions and webhooks
 
 `alive → down` and `down → alive` are recorded in `transitions` (last 100) and
@@ -103,6 +120,7 @@ JSON `{"gateway": ..., "at": ..., "model": ..., "from": ..., "to": ...,
 | `--down-interval` | 21600 | seconds for a transient down model |
 | `--structural-interval` | 86400 | seconds for a structural failure; set equal to `--down-interval` for the old uniform behaviour |
 | `--batch` | 5 | models per pass |
+| `--client-block-interval` | 900 | seconds before retrying a model whose last attempt was rejected by the probe client; prevents blocked ids from monopolising the batch |
 | `--tick` | 10 | seconds between passes |
 | `--pace` | 0 | seconds between probes inside a pass |
 | `--discover-interval` | 600 | seconds between `/models` refreshes |
@@ -122,8 +140,10 @@ JSON `{"gateway": ..., "at": ..., "model": ..., "from": ..., "to": ...,
 - `summary`: `advertised`, `monitored`, `alive`, `down`, `structural_down`,
   `passive_alive`, `passive_down`, `probe_excluded`, `unknown`, `alive_pct`
 - `models[]`: `id`, `state`, `fail`, `fail_status`, `evidence` (`probe` |
-  `usage`), `latency_ms`, `probed_at`, `last_ok_at`, `next_due_at`, and `probe:
-  "excluded"` (with `next_due_at: null`) for ids matched by `--no-probe`
+  `usage`, or `null` for `non_chat` and unknown/blocked rows), `latency_ms`,
+  `probed_at`, `last_ok_at`, `next_due_at`, and `probe: "excluded"` (with
+  `next_due_at: null`) for ids matched by `--no-probe`, or `probe: "non_chat"`
+  (with `next_due_at: null`) for non-chat rows
 - `intervals_s`, `transitions`, `catalog` (`checked_at`, `total`, `ids`,
   `changes`), `usage` (`log`, `offset`, `max_age_s`, `models`, `evidence`)
 

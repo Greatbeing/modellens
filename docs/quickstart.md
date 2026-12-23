@@ -9,6 +9,26 @@ pip install modellens-mcp
 Python 3.9+, standard library only. No API keys are shipped; you point it at a
 gateway you already have.
 
+## Try it offline
+
+From a source checkout (or installed wheel), evaluate the bundled audit with no
+gateway, network or key. After `pip install`, use `modellens ...`; from a source
+checkout, `python modellens.py ...`:
+
+```bash
+modellens demo
+modellens doctor saved-audit.json --require stream,tools --min-samples 5
+modellens explain saved-audit.json --model vendor/model --require stream
+modellens diff before.json after.json --require stream
+```
+
+Each check state is `pass`, `fail`, `thin`, `unknown` or `stale`. New audits
+record per-check `checks.<name>` counts, latest result and timestamp. Legacy
+audits only prove an observed pass, not the latest result, and can only be aged
+by the snapshot's `generated_at`. All four support `--json` and
+`--fail-on`; `demo` and `doctor` can also write `--html NEW_FILE`; invalid input
+exits 2.
+
 ## Configure
 
 `config.json` lists one or more OpenAI-compatible endpoints:
@@ -36,8 +56,19 @@ modellens --config config.json --data history.json --once audit --endpoint gw --
 
 - This smoke test makes at most three completion requests. One pass gives weak evidence.
 - `--limit` caps models, not dollars. With `--limit 50 --passes 2` and default streaming,
-  up to 100 ordinary calls and 100 follow-up streaming calls can run. Tool checks add more.
-- Add `--json` to get `modellens/audit@1` instead of markdown.
+  up to 100 ordinary calls and 100 follow-up streaming calls can run. Add
+  `--check-tools` (tool call) or `--check-json` (JSON object check) for one more
+  request per successful probe when enabled.
+- Preview before spending: add `--plan` to `probe` or `audit` to print the
+  worst-case `max_requests` and `max_output_tokens` (plus the sampled scope)
+  without sending any completion. `--max-requests N` and
+  `--max-output-tokens N` refuse the run before the first completion if the plan
+  exceeds them. These are upper bounds from requested caps, not a dollar price.
+  They cover one CLI/MCP `probe`/`audit` run; `modellens-monitor` and the
+  proxy's background prober have their own batch/interval limits.
+- Add `--json` to get `modellens/audit@1` instead of markdown; each model row
+  carries `checks.<name>` (`tested`, `passed`, `last`, `at`) for the measured
+  capabilities.
 - `modellens --once list_models --config config.json` is free (it only reads `/models`).
 
 The text report shows: how many models advertised / probed / answered, latency

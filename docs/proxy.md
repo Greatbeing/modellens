@@ -48,6 +48,9 @@ X-Modellens-Cost-USD: 0.00125      (only when the endpoint advertises pricing)
   "proxy": {
     "listen": "127.0.0.1:8766",
     "profile": "capable",
+    "strict_evidence": false,
+    "allow_stale_fallback": false,
+    "permissive_caps": false,
     "table_ttl_s": 30,
     "max_attempts": 3,
     "explore_ratio": 0.05,
@@ -86,11 +89,30 @@ Behaviour worth knowing:
   would duplicate output and the token bill, so the error is surfaced instead.
 - **A 4xx is never retried** and never recorded as a model failure: it is the
   request's or the key's fault, and recording it would poison the score.
-- **Capabilities are three-state.** `stream`/`tools` come from probes; `json`,
-  `vision` and the context window cannot be measured, so declare them under
-  `capabilities` (or set `permissive_caps: true` to route anyway). Requests that
-  need a tool call skip models whose `tools` was never verified — enable
-  `probe.check_tools` and the prober turns that "unknown" into a real answer.
+- **Capabilities are three-state.** `stream`/`tools`/`json` come from probe
+  rows (`json` only when `--check-json`/`check_json` was enabled; values are
+  read from the newest measured row). The proxy's own background prober can
+  enable `probe.check_tools`; refresh `json_ok` with an audit/probe using
+  `--check-json` or supply an explicit override. `vision` and the context window
+  cannot be measured, so declare them under `capabilities` (or set
+  `permissive_caps: true` to route anyway). Requests that need a tool call skip
+  models whose `tools` was never verified — enable `probe.check_tools` and the
+  prober turns that "unknown" into a real answer.
+- **Strict evidence is opt-in.** `"strict_evidence": true` requires non-low
+  evidence, a fresh chat success (`last` true, timestamp within 6h and not in
+  the future), and for each requested capability among `stream`/`tools`/`json`
+  a fresh measured value unless an explicit per-model capability override
+  supplies it. An unverified capability is gated with `stream_unverified`,
+  `tools_unverified` or `json_unverified`. Strict mode supersedes both
+  `allow_stale_fallback` and `permissive_caps`: stale candidates are never
+  routed, even when the fallback is enabled, and unverified capabilities are not
+  let through. Client-blocked and non-chat rows do not count as capability
+  measurements.
+- **Stale fallback is explicit and off by default.** Normal candidates must
+  have fresh evidence (success within 6h). With `"allow_stale_fallback": true`,
+  when no fresh candidate is eligible, the proxy may use a stale candidate with
+  a positive score and reports `reason: "stale_fallback"` in the decision
+  headers/explain rather than pretending it is fresh. Strict mode forbids it.
 - **Spend is accounted, not guessed.** Token counts come from the upstream
   `usage` block (including the final SSE chunk when the gateway sends one) and
   cost from the endpoint's advertised per-million pricing. Missing either yields
@@ -104,7 +126,9 @@ Behaviour worth knowing:
   or a hash of the system prompt) so multi-turn quality does not flap.
 - **Exploration is deliberate and bounded** (top-K, above the success bar), and
   the background prober re-measures the stalest models — without that the
-  runner-up starves, goes stale and is gone exactly when it is needed.
+  runner-up starves, goes stale and is gone exactly when it is needed. Its
+  probing is bounded by `probe.enabled`, `probe.limit` and `probe.interval_s`,
+  not by the CLI/MCP `--max-requests` budget.
 - **Proxy traffic is recorded** with `source: "proxy"`, so routing decisions
   improve from real traffic while probe evidence stays the honest baseline.
 

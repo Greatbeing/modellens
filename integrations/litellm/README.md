@@ -11,7 +11,9 @@ in the audit published with this repo, **145 of 359 advertised models never
 answered a single real request**.
 
 `make_model_list.py` reads an audit and emits a `model_list` containing only
-models that answered.
+models that answered. Optionally require measured protocol checks (for example
+`--require stream,tools`) so a chat-only success is not enough for a model used
+with streaming or tool calls.
 
 ## Use it
 
@@ -44,11 +46,35 @@ model_list:
 
 | flag | default | meaning |
 |---|---|---|
-| `--keep` | `reliable,flaky` | verdicts to include. `reliable` is the strict mode |
+| `--keep` | `reliable,flaky` | verdicts to include (`reliable`, `flaky`, `down`, `blocked`). `reliable` is the strict mode; `blocked` and `down` are excluded by default |
 | `--min-success` | *(none)* | drop models whose `success_lower` is below this percent |
+| `--require` | *(none)* | comma-separated measured checks to require: `chat`, `visible`, `exact`, `stream`, `complete`, `tools`, `json` |
 | `--exclude` | *(none)* | regex of model ids to skip, e.g. `:free$` |
 | `--limit` | *(none)* | keep at most N models |
 | `--prefix` | `openai/` | LiteLLM provider prefix |
+
+### What `--require` proves
+
+- New audits carry `checks.<name>.last` (plus `tested`, `passed`, `at`). A
+  required check passes only when `last` is exactly `true`. Missing checks and
+  unknown names fail: the CLI exits with an error on an unknown `--require`
+  name or non-string list entry.
+- Older audits have only boolean/count fields (`ok`, `stream_ok`, `tools_ok`).
+  Those mean **at least one pass was observed**, not that the latest attempt
+  passed, and carry no per-check timestamp. They are accepted as legacy
+  evidence but cannot substitute for a latest-result check; run a fresh audit
+  before relying on `--require stream` or tools.
+- `chat` is always required alongside requested checks. Models with
+  `verdict: "non_chat"` or `"blocked"` are never included by default and do not
+  count as dead chat models.
+
+Example:
+
+```bash
+python integrations/litellm/make_model_list.py \
+  --audit audit.json --base-url https://your-gateway/v1 \
+  --require stream,tools > litellm.yaml
+```
 
 ## Two things that will bite you
 

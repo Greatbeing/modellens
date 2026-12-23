@@ -32,24 +32,24 @@ def main():
     # models between the run and the write-up (this one went 359 -> 356 in 2h),
     # and the report must describe the set that was actually probed.
     rows = M.Store(args.data).rows
-    models = sorted({r.get("model") for r in rows if r.get("model")})
+    folded = M._audit_models(rows)
+    groups = M._audit_groups(folded)
+    models = [m["model"] for m in folded]
     if not rows:
         sys.exit("no probe rows for this endpoint in " + args.data)
 
     per = collections.Counter(r["model"] for r in rows)
     passes = max(per.values())
-    ok = collections.Counter(r["model"] for r in rows if r.get("ok"))
-    never = [m for m in models if ok.get(m, 0) == 0]
-    always = [m for m in models if ok.get(m, 0) == per.get(m, 1) and per.get(m, 0)]
-    flaky = [m for m in models if 0 < ok.get(m, 0) < per.get(m, 0)]
-    rate = len(ok) / len(models) * 100 if models else 0
-
+    never = [m["model"] for m in groups["down"]]
+    always = [m["model"] for m in groups["reliable"]]
+    flaky = [m["model"] for m in groups["flaky"]]
+    evaluated = groups["evaluated"]
+    rate = len(groups["working"]) / len(evaluated) * 100 if evaluated else 0
     # Counted per MODEL (not per probe row: "92 bad requests" next to
     # "145 / 359" mixed two units in one table) and with the very same folding
     # the body table uses, so the two can never disagree. Duplicating that logic
     # here already produced "31 models" in the header and 32 in the table,
     # because the two tie-breaks differed.
-    folded = M._audit_models(rows)
     fails = collections.Counter(m["fail"] for m in folded if m["fail"])
 
     lines = [

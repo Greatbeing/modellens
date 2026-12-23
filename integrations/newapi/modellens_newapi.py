@@ -10,11 +10,13 @@ claims and calls New API's own channel-test endpoint for each cell:
     GET {base}/api/channel/test/{channel_id}?model={model}
 
 By default it is read-only: GET endpoints only (list channels, test one model).
-With ``--apply-prune`` the models that failed on a channel are also removed from
-that channel's model list via ``PUT /api/channel/`` (a backup of the old lists is
-written first; ``--restore`` puts them back). Requires a New API admin access
-token (the same credential the admin console uses). See README.md in this
-directory.
+With ``--apply-prune`` (which requires a second same-gateway audit via
+``--confirm-audit`` and a backup), explicit model-level failures confirmed in
+both audits are removed from the channel's model list via
+``PUT /api/channel/``; ambiguous failures stay for review. ``--restore`` verifies
+the gateway and channel model lists before putting the backup back. Requires a
+New API admin access token (the same credential the admin console uses). See
+README.md in this directory.
 
     modellens-newapi --base-url http://localhost:3000 --token $NEWAPI_ADMIN_TOKEN
 """
@@ -23,6 +25,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import sys
 import time
 import urllib.error
@@ -49,18 +52,28 @@ class NewAPIError(Exception):
 class NewAPIClient:
     """Minimal client for the New API admin API (channel list + channel test)."""
 
-    def __init__(self, base_url: str, token: str = "", timeout: float = 60.0):
+    def __init__(self, base_url: str, token: str = "", timeout: float = 60.0,
+                 user_id: str | int = ""):
         self.base_url = (base_url or "").rstrip("/")
         self.token = token or ""
         self.timeout = timeout
+        self.user_id = str(user_id or "").strip()
+
+    def _headers(self) -> dict:
+        headers = {"Accept": "application/json"}
+        if self.token:
+            headers["Authorization"] = "Bearer " + self.token
+        # New API releases before 1.0 required this alongside a dashboard access
+        # token. Newer releases ignore it, so optional keeps both working.
+        if self.user_id:
+            headers["New-Api-User"] = self.user_id
+        return headers
 
     def _get(self, path: str, params: dict | None = None) -> dict:
         url = self.base_url + path
         if params:
             url += "?" + urllib.parse.urlencode({k: v for k, v in params.items() if v is not None})
-        headers = {"Accept": "application/json"}
-        if self.token:
-            headers["Authorization"] = "Bearer " + self.token
+        headers = self._headers()
         req = urllib.request.Request(url, headers=headers, method="GET")
         try:
             with urllib.request.urlopen(req, timeout=self.timeout) as resp:
@@ -132,9 +145,8 @@ class NewAPIClient:
     def _put(self, path: str, payload: dict) -> dict:
         url = self.base_url + path
         data = json.dumps(payload).encode("utf-8")
-        headers = {"Content-Type": "application/json", "Accept": "application/json"}
-        if self.token:
-            headers["Authorization"] = "Bearer " + self.token
+        headers = self._headers()
+        headers["Content-Type"] = "application/json"
         req = urllib.request.Request(url, data=data, headers=headers, method="PUT")
         try:
             with urllib.request.urlopen(req, timeout=self.timeout) as resp:
@@ -218,6 +230,42 @@ def _round(v, nd=1):
         return None
 
 
+def explicit_removal(result):
+    """Whether a failed channel test explicitly says the model is gone.
+
+    New API wraps upstream HTTP errors as e.g. ``bad response status code 404,
+    message: The model `x` does not exist..., body: ...`` and, when the provider
+    supplies one, passes its error code through (usually ``model_not_found``).
+    Generic 404, permissions, billing, rate limits and transient errors stay
+    review-only. A single 429, timeout or outage must never confirm deletion.
+    """
+    if not isinstance(result, dict) or result.get("ok"):
+        return False
+    raw_code = result.get("error_code")
+    if raw_code is None:
+        code = ""
+    elif isinstance(raw_code, (str, int)) and not isinstance(raw_code, bool):
+        code = str(raw_code).strip().lower()
+    else:
+        return False
+    message = str(result.get("message") or "").strip().lower()
+    ambiguous = ("rate limit", "too many requests", "429", "timeout", "timed out",
+                 "deadline", "overloaded", "unauthorized", "forbidden",
+                 "permission denied", "quota", "billing", "payment required")
+    if any(marker in message for marker in ambiguous):
+        return False
+    if code in ("model_not_found", "model_removed"):
+        return True
+    if code and code not in ("404", "410", "bad_response_status_code"):
+        return False
+    if not message:
+        return False
+    explicit = ("model not found", "model removed", "model_not_found", "model_removed",
+                "no such model", "does not exist or you do not have access")
+    return (any(marker in message for marker in explicit)
+            or bool(re.search(r"\bmodel\b.{0,160}\bdoes not exist\b", message)))
+
+
 def probe_pairs(client: NewAPIClient, channels: list[dict], passes: int = 1,
                 workers: int = 1, limit: int | None = None) -> list[dict]:
     """Test every (channel, model) pair ``passes`` times. Sequential by default."""
@@ -238,9 +286,10 @@ def probe_pairs(client: NewAPIClient, channels: list[dict], passes: int = 1,
             if hit is None:
                 hit = {"channel_id": pair["channel_id"], "channel": pair["channel"],
                        "model": pair["model"], "ok_count": 0, "n": 0,
-                       "time": None, "message": "", "error_code": None}
+                        "time": None, "message": "", "error_code": None, "removed_count": 0}
                 results.append(hit)
             hit["n"] += 1
+            hit["removed_count"] += int(explicit_removal(r))
             if r["ok"]:
                 hit["ok_count"] += 1
             if not r["ok"] and not hit["message"]:
@@ -298,6 +347,7 @@ def build_audit(base_url: str, channels: list[dict], pairs: list[dict],
         "models": sorted(models.values(), key=lambda m: (-m["dead_everywhere"], m["id"])),
         "pairs": [{"channel_id": p["channel_id"], "channel": p["channel"], "model": p["model"],
                    "n": p["n"], "ok_count": p["ok_count"],
+                   "removed_count": p.get("removed_count", 0),
                    "verdict": ("reliable" if p["ok_count"] == p["n"] else
                                "flaky" if p["ok_count"] > 0 else "down"),
                    "success_lower": _round(ml.wilson_lower(p["ok_count"], p["n"]) * 100),
@@ -322,6 +372,28 @@ def prune_candidates(audit: dict) -> dict:
     ]}
 
 
+def confirmed_prune(audit, previous):
+    """Require the same explicit model-level failure across two windows."""
+    if (not isinstance(previous, dict) or previous.get('schema') != AUDIT_SCHEMA
+            or previous.get('base_url') != audit['base_url']):
+        raise ValueError('confirmation must be a New API audit of this gateway')
+    before, now = (ml._parse_ts(d.get('generated_at')) for d in (previous, audit))
+    if before is None or now is None or not 3600 <= now - before <= 7 * 86400:
+        raise ValueError('confirmation must be 1 hour to 7 days older')
+
+    def verified(doc):
+        healthy = {p['channel_id'] for p in doc['pairs'] if p['ok_count'] > 0}
+        return {(p['channel_id'], p['channel'], p['model']) for p in doc['pairs']
+                if p['channel_id'] in healthy and p['ok_count'] == 0
+                and p['n'] > 0 and p.get('removed_count') == p['n']}
+
+    eligible = verified(previous) & verified(audit)
+    result = prune_candidates({'pairs': [p for p in audit['pairs'] if
+                               (p['channel_id'], p['channel'], p['model']) in eligible]})
+    result.update(confirmed=True, base_url=audit['base_url'])
+    return result
+
+
 def apply_prune(client: NewAPIClient, prune: dict, *, dry_run: bool = True,
                 backup_path: str = "", allow_empty: bool = False,
                 stamp: str | None = None) -> dict:
@@ -333,6 +405,9 @@ def apply_prune(client: NewAPIClient, prune: dict, *, dry_run: bool = True,
     of the old lists is written BEFORE the first update, so ``--restore`` can
     undo it.
     """
+    if not dry_run and (prune.get('confirmed') is not True or
+                        prune.get('base_url') != client.base_url or not backup_path):
+        raise ValueError('applying requires a confirmed plan and backup path')
     stamp = stamp or time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     fresh: dict[int, dict] = {}
     for ch in client.list_channels():
@@ -343,7 +418,7 @@ def apply_prune(client: NewAPIClient, prune: dict, *, dry_run: bool = True,
     for entry in prune.get("channels", []):
         cid = entry.get("channel_id")
         ch = fresh.get(cid)
-        if ch is None:
+        if ch is None or ch.get('name') != entry.get('name') or not channel_enabled(ch):
             plans.append({"channel_id": cid, "name": entry.get("name") or "",
                           "status": "skip", "reason": "channel not found"})
             continue
@@ -369,19 +444,26 @@ def apply_prune(client: NewAPIClient, prune: dict, *, dry_run: bool = True,
     if dry_run:
         return report
 
-    backup = {"schema": BACKUP_SCHEMA, "generated_at": stamp,
+    backup = {"schema": BACKUP_SCHEMA, "generated_at": stamp, "base_url": client.base_url,
               "channels": [{"channel_id": p["channel_id"], "name": p["name"],
-                            "before": p["before"]}
+                            "before": p["before"], "after": p["after"]}
                            for p in plans if p["status"] == "planned"]}
     if backup_path and backup["channels"]:
-        _write(backup_path, json.dumps(backup, ensure_ascii=False, indent=2) + "\n")
+        with open(backup_path, 'x', encoding='utf-8') as fh:
+            json.dump(backup, fh, ensure_ascii=False, indent=2)
+            fh.flush()
+            os.fsync(fh.fileno())
     for p in plans:
         if p["status"] != "planned":
             continue
         try:
+            live = client.get_channel(p['channel_id'])
+            if (not live or live.get('name') != p['name'] or not channel_enabled(live)
+                    or channel_models(live) != p['before']):
+                raise NewAPIError('channel changed since backup')
             client.update_channel_models(p["channel_id"], p["after"])
             got = client.get_channel(p["channel_id"])
-            if got is not None and channel_models(got) != p["after"]:
+            if got is None or channel_models(got) != p["after"]:
                 p["status"] = "failed"
                 p["reason"] = "verification failed: channel models differ after update"
             else:
@@ -397,19 +479,39 @@ def apply_prune(client: NewAPIClient, prune: dict, *, dry_run: bool = True,
 
 def restore_prune(client: NewAPIClient, backup: dict) -> dict:
     """Put the model lists from an apply-prune backup back."""
+    if not isinstance(backup, dict) or backup.get('schema') != BACKUP_SCHEMA:
+        raise NewAPIError('not a prune backup')
+    if backup.get('base_url') != client.base_url:
+        raise NewAPIError('backup belongs to another gateway or lacks gateway identity')
+    entries = backup.get('channels')
+    if not isinstance(entries, list) or not entries:
+        raise NewAPIError('backup has no channel entries')
+    for entry in entries:
+        if (not isinstance(entry, dict) or type(entry.get('channel_id')) is not int
+                or not isinstance(entry.get('name'), str) or not entry['name']
+                or not isinstance(entry.get('before'), list)
+                or not all(isinstance(m, str) for m in entry['before'])
+                or not isinstance(entry.get('after'), list)
+                or not all(isinstance(m, str) for m in entry['after'])):
+            raise NewAPIError('invalid backup channel entry')
     out = []
-    for entry in backup.get("channels", []):
-        cid = entry.get("channel_id")
-        before = entry.get("before") or []
+    for entry in entries:
+        cid = entry["channel_id"]
+        before = entry["before"]
+        after = entry["after"]
         try:
+            current = client.get_channel(cid)
+            if (not current or current.get('name') != entry['name'] or
+                    channel_models(current) not in (after, before)):
+                raise NewAPIError('channel changed since prune; review manually')
             client.update_channel_models(cid, list(before))
             got = client.get_channel(cid)
-            ok = got is None or channel_models(got) == list(before)
-            out.append({"channel_id": cid, "name": entry.get("name") or "",
+            ok = got is not None and channel_models(got) == list(before)
+            out.append({"channel_id": cid, "name": entry["name"],
                         "status": "restored" if ok else "failed",
                         "reason": None if ok else "verification failed: channel models differ"})
         except NewAPIError as exc:
-            out.append({"channel_id": cid, "name": entry.get("name") or "",
+            out.append({"channel_id": cid, "name": entry["name"],
                         "status": "failed", "reason": str(exc)})
     return {"schema": RESTORE_SCHEMA, "channels": out,
             "restored": sum(1 for p in out if p["status"] == "restored"),
@@ -471,10 +573,14 @@ def main(argv: list[str] | None = None) -> int:
                     help="New API origin, e.g. http://localhost:3000")
     ap.add_argument("--token", default=os.environ.get("NEWAPI_ADMIN_TOKEN", ""),
                     help="New API admin access token")
+    ap.add_argument("--user-id", default=os.environ.get("NEWAPI_USER_ID", ""),
+                    help="dashboard user id sent as New-Api-User for older New API versions "
+                         "(or NEWAPI_USER_ID); newer versions ignore it")
     ap.add_argument("--out", default="newapi-report.md", help="markdown report path")
     ap.add_argument("--json", dest="json_path", default="newapi-report.json",
                     help="JSON audit path")
     ap.add_argument("--prune-out", default="", help="write dry-run prune candidates here")
+    ap.add_argument('--confirm-audit', help='same-gateway audit 1 hour to 7 days older')
     ap.add_argument("--passes", type=int, default=1, help="probes per pair (default 1)")
     ap.add_argument("--limit", type=int, default=0, help="max pairs to test (0 = all)")
     ap.add_argument("--channel-id", default="", help="only this channel id")
@@ -502,7 +608,24 @@ def main(argv: list[str] | None = None) -> int:
         sys.stderr.write("modellens-newapi: --base-url is required (or NEWAPI_BASE_URL)\n")
         return 2
 
-    client = NewAPIClient(base, token=args.token, timeout=args.timeout)
+    previous = None
+    if args.apply_prune and (not args.confirm_audit or args.restore):
+        sys.stderr.write('modellens-newapi: --apply-prune requires --confirm-audit and no --restore\n')
+        return 2
+    if args.confirm_audit:
+        try:
+            with open(args.confirm_audit, encoding='utf-8-sig') as f:
+                previous = json.load(f)
+            paths = [args.confirm_audit, args.json_path, args.out, args.prune_out,
+                     args.backup_out or os.path.splitext(args.json_path)[0] + '.backup.json',
+                     os.path.splitext(args.json_path)[0] + '.apply.json']
+            canonical = [os.path.normcase(os.path.realpath(p)) for p in paths if p]
+            if len(set(canonical)) != len(canonical) or not isinstance(previous, dict):
+                raise ValueError('use distinct input and output paths and a valid audit')
+        except (OSError, ValueError) as exc:
+            sys.stderr.write(f'modellens-newapi: {exc}\n')
+            return 2
+    client = NewAPIClient(base, token=args.token, timeout=args.timeout, user_id=args.user_id)
 
     if args.restore:
         try:
@@ -547,16 +670,24 @@ def main(argv: list[str] | None = None) -> int:
     pairs = probe_pairs(client, channels, passes=max(1, args.passes),
                         limit=(args.limit or None))
     audit = build_audit(base, channels, pairs)
+    try:
+        plan = confirmed_prune(audit, previous) if previous is not None else prune_candidates(audit)
+    except (ValueError, TypeError, KeyError, AttributeError) as exc:
+        sys.stderr.write(f'modellens-newapi: invalid confirmation: {exc}\n')
+        return 2
     _write(args.json_path, json.dumps(audit, ensure_ascii=False, indent=2) + "\n")
     _write(args.out, render_report(audit))
     if args.prune_out:
-        _write(args.prune_out, json.dumps(prune_candidates(audit), ensure_ascii=False, indent=2) + "\n")
+        _write(args.prune_out, json.dumps(plan, ensure_ascii=False, indent=2) + "\n")
     if args.apply_prune:
         # Re-read channels inside apply_prune, so only ids still present are removed.
         backup_path = args.backup_out or (os.path.splitext(args.json_path)[0] + ".backup.json")
-        result = apply_prune(client, prune_candidates(audit), dry_run=False,
-                             backup_path=backup_path,
-                             allow_empty=args.allow_empty_channel)
+        try:
+            result = apply_prune(client, plan, dry_run=False, backup_path=backup_path,
+                                 allow_empty=args.allow_empty_channel)
+        except (OSError, NewAPIError, ValueError) as exc:
+            sys.stderr.write(f'modellens-newapi: apply stopped: {exc}\n')
+            return 1
         apply_path = os.path.splitext(args.json_path)[0] + ".apply.json"
         _write(apply_path, json.dumps(result, ensure_ascii=False, indent=2) + "\n")
         sys.stderr.write(
