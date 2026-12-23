@@ -580,6 +580,7 @@ class Monitor:
         self._usage_offset = 0
         usage_prev = prev.get("usage") if isinstance(prev.get("usage"), dict) else {}
         self._usage_offset = int(usage_prev.get("offset") or 0)
+        self._usage = self._restore_usage(usage_prev.get("evidence"))
 
     # -- helpers ---------------------------------------------------------
     def _log(self, message: str) -> None:
@@ -587,6 +588,47 @@ class Monitor:
             self.out.write(f"modellens-monitor: {message}\n")
         except Exception:
             pass
+
+    def _restore_usage(self, raw) -> dict:
+        """Bring the previous run's passive evidence back from status.json.
+
+        The byte offset says where the log was left, not what the rows before
+        it proved: those states are derived and are not re-readable from the
+        log's future. Without this a restart forgets everything real traffic
+        had already proven, calls those models unknown, and probes them again
+        — spending exactly the quota the passive path exists to save.
+        Measured on the local gateway: one restart took traffic-proven states
+        from 293 to 12.
+
+        Anything malformed or older than ``--usage-max-age`` is dropped, so a
+        stale or hand-edited document cannot smuggle in evidence.
+        """
+        if not isinstance(raw, dict):
+            return {}
+        now = self.now_fn()
+        restored: dict[str, dict] = {}
+        for model, ev in raw.items():
+            if not isinstance(model, str) or not model or not isinstance(ev, dict):
+                continue
+            state = ev.get("state")
+            ts = ev.get("probed_ts")
+            if state not in (STATE_ALIVE, STATE_DOWN) or not isinstance(ts, (int, float)):
+                continue
+            if now - float(ts) > self.usage_max_age_s:
+                continue
+            entry = {k: ev.get(k) for k in
+                     ("state", "status", "fail", "latency_ms", "ttft_ms", "probed_at")}
+            entry["probed_ts"] = float(ts)
+            entry["source"] = "usage"
+            restored[model] = entry
+        return restored
+
+    def _prune_usage(self, now: float) -> None:
+        """Drop traffic evidence that has aged past ``--usage-max-age``."""
+        cutoff = now - self.usage_max_age_s
+        for model in [m for m, ev in self._usage.items()
+                      if float(ev.get("probed_ts") or 0.0) < cutoff]:
+            del self._usage[model]
 
     def _load_previous_status(self) -> dict:
         try:
@@ -696,6 +738,7 @@ class Monitor:
             if fresh:
                 self._usage.update(fresh)
                 self._log(f"[usage] {len(fresh)} models seen in the gateway log (no tokens)")
+            self._prune_usage(now)
         states = merge_passive(derive_states(self.ctx.store.rows, self.ep.name), self._usage)
         models = self.models(now)
         due = pick_due(models, states, now, self.alive_interval, self.down_interval,
@@ -721,7 +764,10 @@ class Monitor:
         if self.usage_log:
             passive = {"log": self.usage_log, "offset": self._usage_offset,
                        "max_age_s": self.usage_max_age_s,
-                       "models": len(self._usage)}
+                       "models": len(self._usage),
+                       # The derived states, not just the offset: a restart has
+                       # no way to re-read rows the offset already passed.
+                       "evidence": self._usage}
         excluded = {m for m in models
                     if any(n in m.lower() for n in self.no_probe)}
         status = build_status(self.ep.name, models, states, now,

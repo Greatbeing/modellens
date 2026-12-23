@@ -110,7 +110,13 @@ JSON `{"gateway": ..., "at": ..., "model": ..., "from": ..., "to": ...,
   `usage`), `latency_ms`, `probed_at`, `last_ok_at`, `next_due_at`, and `probe:
   "excluded"` (with `next_due_at: null`) for ids matched by `--no-probe`
 - `intervals_s`, `transitions`, `catalog` (`checked_at`, `total`, `ids`,
-  `changes`), `usage` (`log`, `offset`, `max_age_s`, `models`)
+  `changes`), `usage` (`log`, `offset`, `max_age_s`, `models`, `evidence`)
+
+`usage.evidence` is the derived per-model state, not just the byte offset: the
+offset says where the log was left, and nothing in the log's future can
+re-derive what the rows before it proved. Persisting it is what lets a restarted
+monitor keep the states real traffic already paid for instead of calling those
+models `unknown` and probing them again.
 
 Magpie's community tools plugin reads this file for its zero-token
 `modellens_status` tool (v0.2.0 in review, 2026-12-16). Setup:

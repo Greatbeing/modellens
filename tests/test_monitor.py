@@ -570,6 +570,21 @@ class PassiveUsageTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp()
         self.log = os.path.join(self.tmp, "usage.jsonl")
+        self.status = os.path.join(self.tmp, "status.json")
+        self.cfg = os.path.join(self.tmp, "config.json")
+        with open(self.cfg, "w", encoding="utf-8") as fh:
+            json.dump({"endpoints": [{"name": "gw", "base_url": "http://gw/v1"}]}, fh)
+        self.data = os.path.join(self.tmp, "history.json")
+
+    def make_monitor(self, **kw):
+        ctx = M.Context(self.cfg, self.data)
+        return MON.Monitor(ctx, ctx.endpoints[0], self.status,
+                           now_fn=lambda: self.NOW, sleep_fn=lambda s: None,
+                           usage_log=self.log, **kw)
+
+    def write_status_doc(self, doc):
+        with open(self.status, "w", encoding="utf-8") as fh:
+            json.dump(doc, fh)
 
     def write_log(self, *entries):
         with open(self.log, "w", encoding="utf-8") as fh:
@@ -716,6 +731,80 @@ class PassiveUsageTest(unittest.TestCase):
         self.assertEqual(s["usage"], {"models": 1})
         self.assertEqual(s["intervals_s"]["usage"], 86400)
         self.assertIn("proven by real traffic", MON.render_status_md(s))
+
+    def test_passive_evidence_survives_a_restart(self):
+        # The offset says where the log was left, not what the rows before it
+        # proved. Measured on the local gateway: one restart dropped
+        # traffic-proven states from 293 to 12, so those models went back to
+        # unknown and were probed again — spending exactly the quota this path
+        # exists to save.
+        self.write_log(self.entry("gw/model-seen"))
+        first = self.make_monitor()
+        with mock.patch.object(M, "discover_models", return_value=["gw/model-seen"]), \
+             mock.patch.object(M, "probe_model") as p:
+            first.run_once(self.NOW)
+        p.assert_not_called()               # traffic already proved it
+
+        log_before = os.path.getsize(self.log)
+        second = self.make_monitor()        # a fresh process on the same files
+        self.assertIn("gw/model-seen", second._usage)
+        with mock.patch.object(M, "discover_models", return_value=["gw/model-seen"]), \
+             mock.patch.object(M, "probe_model") as p2:
+            n = second.run_once(self.NOW)
+        self.assertEqual(n, 0)              # still nothing to probe
+        p2.assert_not_called()
+        self.assertEqual(os.path.getsize(self.log), log_before)
+
+    def test_restored_evidence_is_written_back_and_keeps_counts(self):
+        self.write_log(self.entry("gw/model-seen"))
+        # discover_models must be patched too: the real call would hit
+        # http://gw/v1, and an empty catalogue would drop the model from the
+        # status no matter what the evidence says.
+        with mock.patch.object(M, "discover_models", return_value=["gw/model-seen"]):
+            self.make_monitor().run_once(self.NOW)
+        with open(self.status, encoding="utf-8") as fh:
+            doc = json.load(fh)
+        self.assertEqual(doc["summary"]["passive_alive"], 1)
+        ev = doc["usage"]["evidence"]["gw/model-seen"]
+        self.assertEqual(ev["state"], MON.STATE_ALIVE)
+        self.assertEqual(ev["source"], "usage")
+        # A second write from the restored state must not lose it.
+        again = self.make_monitor()
+        with mock.patch.object(M, "discover_models", return_value=["gw/model-seen"]):
+            again.run_once(self.NOW)
+        with open(self.status, encoding="utf-8") as fh:
+            self.assertEqual(json.load(fh)["summary"]["passive_alive"], 1)
+
+    def test_stale_restored_evidence_is_dropped(self):
+        self.write_status_doc({"usage": {"offset": 0, "evidence": {
+            "gw/old": {"state": MON.STATE_ALIVE, "probed_ts": self.NOW - 90000,
+                       "probed_at": iso(self.NOW - 90000)}}}})
+        self.write_log()                     # empty log: nothing re-reads it
+        self.assertEqual(self.make_monitor()._usage, {})
+
+    def test_malformed_restored_evidence_is_ignored(self):
+        self.write_status_doc({"usage": {"offset": 0, "evidence": {
+            "gw/no-ts": {"state": MON.STATE_ALIVE},
+            "gw/bad-state": {"state": "weird", "probed_ts": self.NOW - 60},
+            "gw/not-dict": "nope",
+            "": {"state": MON.STATE_ALIVE, "probed_ts": self.NOW - 60},
+            "gw/ok": {"state": MON.STATE_DOWN, "status": 429,
+                      "probed_ts": self.NOW - 60, "probed_at": iso(self.NOW - 60)}}}})
+        self.write_log()
+        mon = self.make_monitor()
+        self.assertEqual(set(mon._usage), {"gw/ok"})
+        self.assertEqual(mon._usage["gw/ok"]["state"], MON.STATE_DOWN)
+
+    def test_prune_drops_evidence_past_max_age(self):
+        self.write_log(self.entry("gw/fresh"))
+        mon = self.make_monitor()
+        mon._usage["gw/stale"] = {"state": MON.STATE_ALIVE,
+                                  "probed_ts": self.NOW - 200000,
+                                  "probed_at": iso(self.NOW - 200000), "source": "usage"}
+        with mock.patch.object(M, "discover_models", return_value=["gw/fresh"]):
+            mon.run_once(self.NOW)
+        self.assertNotIn("gw/stale", mon._usage)
+        self.assertIn("gw/fresh", mon._usage)
 
 
 if __name__ == "__main__":
