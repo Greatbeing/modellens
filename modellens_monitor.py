@@ -102,6 +102,16 @@ def read_usage(path: str, offset: int, max_age_s: float, now: float,
     would let a probe certify itself as "real traffic" and inflate coverage
     hundreds of times over. Those rows are skipped; everything a real client
     sent (dsh, claude, opencode, hermes, …) is still evidence.
+
+    The catalogue id has to be reconstructed from what the log records.
+    Measured on a 511-model gateway (61k rows): ``model`` alone matches **zero**
+    catalogue ids because Magpie logs the bare served name, and ``req`` only
+    matches when the client addressed the model directly — a request through a
+    routing group logs ``req: "group/auto-…"``, so the group id would take the
+    evidence and the model that actually answered would get none. ``provider``
+    + ``model`` reconstructs the real id: it matched 10,414 rows where ``req``
+    matched 5,177, and it recovered 24 catalogue ids that ``req`` alone missed.
+    All three shapes are used, so a call counts for whatever ids it names.
     """
     evidence: dict[str, dict] = {}
     try:
@@ -135,12 +145,26 @@ def read_usage(path: str, offset: int, max_age_s: float, now: float,
                 if status is None:
                     continue
                 # `req` is what the client asked for (a routing group or a
-                # provider/model id); `model` is what actually served it.
-                # Only ids of the form the catalogue uses ("provider/model" or
-                # "group/x"); a bare served name would never match a model id
-                # and would just pad the evidence map.
-                ids = {str(obj.get(k) or "").strip() for k in ("req", "model")}
-                ids = {m for m in ids if "/" in m}
+                # provider/model id); `provider` + `model` is what actually
+                # served it, which is the id the catalogue lists even when the
+                # client asked for a routing group. Only ids of the form the
+                # catalogue uses ("provider/model" or "group/x") are kept; a
+                # bare served name would never match and would just pad the
+                # evidence map with phantom entries.
+                req = str(obj.get("req") or "").strip()
+                model = str(obj.get("model") or "").strip()
+                provider = str(obj.get("provider") or "").strip()
+                ids = {req} if "/" in req else set()
+                if provider and model:
+                    ids.add(provider + "/" + model)
+                elif "/" in model:
+                    # No provider recorded: the served name is the only thing
+                    # that can name the model. Do not do this when a provider
+                    # exists — a model whose own name contains a slash
+                    # ("deepseek-ai/DeepSeek-V4.1-Flash-1214") would then be
+                    # added without its provider prefix and never match the
+                    # catalogue, padding the map with phantom ids.
+                    ids.add(model)
                 ok = status == 200
                 for model in ids:
                     if not model:

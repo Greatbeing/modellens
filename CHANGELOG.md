@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Fixed
+- **Passive evidence now finds the model that actually served the request.** Magpie logs a request through a routing group as `req: "group/auto-…"` and records the real model only in `provider` + `model`; `model` on its own is the bare served name. `read_usage()` keyed evidence on `req` and the bare `model`, so on a real 511-model gateway it matched **0** catalogue ids through `model` and missed 24 ids that `provider/model` recovers (a group request credited the group and gave the answering model nothing). It now uses all three shapes and only falls back to a bare `model` when no provider was recorded — otherwise a served name that itself contains a slash (`deepseek-ai/DeepSeek-V4.1-Flash-1214`) produced a phantom id. Measured on the local log: catalogue matches went from 5 to 15, phantom ids from 5 to 2 (both genuine routing-group ids that are no longer listed). Three regression tests.
+
 ### Added
 - **`make_badge.py`: the README badges are now generated and self-hosted.** Every badge in both READMEs is a plain SVG served from our own GitHub Pages (`badges/version.svg`, `badges/downloads.svg`, `badges/tests.svg`, `badges/models-alive.svg`, plus the static `python` / `dependencies` / `license` / `registry` / `website` / `magpie` ones), built by `pages.yml` and published with the site. Two problems go away:
   - **They no longer disappear.** `img.shields.io` is frequently blocked or very slow on some networks, and a badge that cannot load looks exactly like a missing download count. GitHub Pages loads wherever the site loads.

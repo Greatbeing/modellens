@@ -533,6 +533,14 @@ class PassiveUsageTest(unittest.TestCase):
             e["stop"] = stop
         return e
 
+    def gateway_entry(self, req, provider, model, status=200, ago=60, ms=900):
+        """A row shaped like a real Magpie log line: routing group + served model."""
+        import datetime
+        t = datetime.datetime.fromtimestamp(
+            self.NOW - ago, datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f0+00:00")
+        return {"t": t, "req": req, "provider": provider, "model": model,
+                "status": status, "ms": ms, "ttft_ms": 300, "agent": "dsh"}
+
     def test_ok_entry_is_evidence_of_life(self):
         self.write_log(self.entry("gw/model-a"))
         ev, off = MON.read_usage(self.log, 0, 86400.0, self.NOW, "gw")
@@ -572,6 +580,35 @@ class PassiveUsageTest(unittest.TestCase):
         self.write_log(own, gw_test, gw_probe, search, real)
         ev, _ = MON.read_usage(self.log, 0, 86400.0, self.NOW, "gw")
         self.assertEqual(set(ev), {"gw/model-real"})
+
+    def test_routing_group_request_credits_the_model_that_served_it(self):
+        # Measured on a real 511-model gateway: a client asking for a routing
+        # group logs req="group/auto-x" and model="deepseek-v4.1-flash". Keying
+        # on `req` alone credited the group and gave the model no evidence at
+        # all; provider + model is the catalogue id.
+        self.write_log(self.gateway_entry("group/auto-x", "workbuddy", "deepseek-v4.1-flash"))
+        ev, _ = MON.read_usage(self.log, 0, 86400.0, self.NOW, "gw")
+        self.assertIn("workbuddy/deepseek-v4.1-flash", ev)
+        self.assertIn("group/auto-x", ev)      # the group was really used too
+
+    def test_provider_qualified_model_name_does_not_create_a_phantom(self):
+        # A served model whose own name contains a slash must be prefixed with
+        # its provider; adding the bare name would never match the catalogue.
+        self.write_log(self.gateway_entry(
+            "group/daily", "modelscope", "deepseek-ai/DeepSeek-V4.1-Flash-1214"))
+        ev, _ = MON.read_usage(self.log, 0, 86400.0, self.NOW, "gw")
+        self.assertIn("modelscope/deepseek-ai/DeepSeek-V4.1-Flash-1214", ev)
+        self.assertNotIn("deepseek-ai/DeepSeek-V4.1-Flash-1214", ev)
+
+    def test_bare_model_without_provider_is_kept_only_when_it_has_a_path(self):
+        e = self.gateway_entry("group/y", "", "nvidia/qwen/qwen4-35b-a3b")
+        self.write_log(e)
+        ev, _ = MON.read_usage(self.log, 0, 86400.0, self.NOW, "gw")
+        self.assertIn("nvidia/qwen/qwen4-35b-a3b", ev)
+        # A bare name with no slash can never be a catalogue id.
+        self.write_log(self.gateway_entry("group/z", "", "plain-name"))
+        ev2, _ = MON.read_usage(self.log, 0, 86400.0, self.NOW, "gw")
+        self.assertEqual(set(ev2), {"group/z"})
 
     def test_resume_offset_does_not_reprocess(self):
         self.write_log(self.entry("gw/model-e"))
