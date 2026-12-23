@@ -96,6 +96,7 @@ JSON `{"gateway": ..., "at": ..., "model": ..., "from": ..., "to": ...,
 | `--no-stream` | off | one request per probe instead of two; no TTFT |
 | `--check-tools` | off | also test tool calling on alive models |
 | `--contains` | all | only monitor ids containing this substring (full catalogue count is still reported as `advertised`) |
+| `--no-probe SUBSTR` | none | never probe ids containing this substring (repeatable); they stay in the status and real traffic still proves them |
 | `--webhook URL` | — | POST transitions/catalog changes |
 | `--usage-log PATH` | — | gateway usage log for passive evidence (Magpie format) |
 | `--usage-max-age` | 86400 | ignore usage entries older than this |
@@ -104,9 +105,10 @@ JSON `{"gateway": ..., "at": ..., "model": ..., "from": ..., "to": ...,
 ## status.json in one glance
 
 - `summary`: `advertised`, `monitored`, `alive`, `down`, `structural_down`,
-  `passive_alive`, `passive_down`, `unknown`, `alive_pct`
+  `passive_alive`, `passive_down`, `probe_excluded`, `unknown`, `alive_pct`
 - `models[]`: `id`, `state`, `fail`, `fail_status`, `evidence` (`probe` |
-  `usage`), `latency_ms`, `probed_at`, `last_ok_at`, `next_due_at`
+  `usage`), `latency_ms`, `probed_at`, `last_ok_at`, `next_due_at`, and `probe:
+  "excluded"` (with `next_due_at: null`) for ids matched by `--no-probe`
 - `intervals_s`, `transitions`, `catalog` (`checked_at`, `total`, `ids`,
   `changes`), `usage` (`log`, `offset`, `max_age_s`, `models`)
 

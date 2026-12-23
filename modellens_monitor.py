@@ -319,16 +319,26 @@ def is_due(state: str, last_ts: float | None, now: float,
 def pick_due(models: list[str], states: dict, now: float,
              alive_interval: float, down_interval: float,
              structural_interval: float | None = None,
-             usage_interval: float | None = None) -> list[tuple[str, str]]:
+             usage_interval: float | None = None,
+             exclude: tuple[str, ...] = ()) -> list[tuple[str, str]]:
     """Due models, never-probed first, then oldest-probed first.
 
     With ``structural_interval`` set, a model whose last failure was structural
     (404/402/410/…) waits that long instead of ``down_interval``: it cannot
     recover by waiting, so probing it sooner only spends quota.
+
+    ``exclude`` is a tuple of substrings; a model whose id contains any of them
+    is never due. This is for a provider whose probes are slow or expensive
+    right now ("stop probing opendesign-go") without removing it from the
+    status: it stays listed, keeps the state it already has, and real traffic
+    can still prove it.
     """
     structural_interval = down_interval if structural_interval is None else structural_interval
     out: list[tuple[str, str, float]] = []
+    needles = tuple(str(x).lower() for x in exclude if x)
     for model in models:
+        if needles and any(x in model.lower() for x in needles):
+            continue
         st = states.get(model)
         state = st["state"] if st else STATE_UNKNOWN
         last_ts = st.get("probed_ts") if st else None
@@ -347,16 +357,23 @@ def build_status(gateway: str, models: list[str], states: dict, now: float,
                  catalog: dict | None = None,
                  structural_interval: float | None = None,
                  passive: dict | None = None,
-                 usage_interval: float | None = None) -> dict:
+                 usage_interval: float | None = None,
+                 excluded: set | None = None) -> dict:
     """The live status document (schema modellens/status@1).
 
     ``advertised`` is the gateway's full catalog size; ``monitored`` is the
     subset this monitor watches (all of it unless --contains narrowed it). With
     a filter, reporting the filtered count as "advertised" would misstate the
     gateway.
+
+    ``excluded`` holds model ids the caller asked not to probe. They stay in
+    the document — dropping them would hide models the gateway still lists —
+    but they carry ``probe: excluded`` and no ``next_due_at``, because no probe
+    is actually scheduled for them. Passive evidence can still move them.
     """
     version = version or ml.SERVER_VERSION
     structural_interval = down_interval if structural_interval is None else structural_interval
+    excluded = excluded or set()
     entries = []
     counts = {STATE_ALIVE: 0, STATE_DOWN: 0, STATE_UNKNOWN: 0}
     structural_down = 0
@@ -384,7 +401,12 @@ def build_status(gateway: str, models: list[str], states: dict, now: float,
             "probed_at": st.get("probed_at") if st else None,
             "last_ok_at": st.get("last_ok_at") if st else None,
         }
-        if state == STATE_UNKNOWN or not st or st.get("probed_ts") is None:
+        if model in excluded:
+            # Say plainly that this model is not in the probe queue; a due time
+            # in the past would read as "about to be checked".
+            entry["probe"] = "excluded"
+            entry["next_due_at"] = None
+        elif state == STATE_UNKNOWN or not st or st.get("probed_ts") is None:
             entry["next_due_at"] = _now_iso(now)
         else:
             interval = interval_for(st, alive_interval, down_interval, structural_interval,
@@ -413,6 +435,8 @@ def build_status(gateway: str, models: list[str], states: dict, now: float,
             # zero token cost. These never needed a probe.
             "passive_alive": passive_alive,
             "passive_down": passive_down,
+            # Models the caller asked not to probe: still listed, no probe spent.
+            "probe_excluded": sum(1 for m in models if m in excluded),
             "unknown": counts[STATE_UNKNOWN],
             "alive_pct": round(counts[STATE_ALIVE] / total * 100.0, 1) if total else 0.0,
         },
@@ -441,11 +465,15 @@ def render_status_md(status: dict) -> str:
         # These states came from the gateway's own traffic, so the reader knows
         # how much of the picture cost nothing to obtain.
         evidence_note = f" · {passive} proven by real traffic (no probe)"
+    excluded_n = s.get("probe_excluded") or 0
+    excluded_note = ""
+    if excluded_n:
+        excluded_note = f" · {excluded_n} excluded from probing"
     lines = [
         f"# ModelLens status — {status['gateway']}", "",
         f"_Updated {status['updated_at']} · {s['advertised']} models · "
         f"**{s['alive']} alive ({s['alive_pct']:.0f}%)** · "
-        f"{down_note} · {s['unknown']} unknown{evidence_note}_", "",
+        f"{down_note} · {s['unknown']} unknown{evidence_note}{excluded_note}_", "",
     ]
     transitions = status.get("transitions") or []
     if transitions:
@@ -508,7 +536,8 @@ class Monitor:
                  check_tools: bool = False, contains: str = "", webhook: str = "",
                  keep_transitions: int = 100, now_fn=time.time,
                  sleep_fn=time.sleep, out=None, usage_log: str = "",
-                 usage_max_age_s: float = 86400.0, usage_interval: float = 86400.0):
+                 usage_max_age_s: float = 86400.0, usage_interval: float = 86400.0,
+                 no_probe: tuple[str, ...] = ()):
         self.ctx = ctx
         self.ep = ep
         self.status_path = status_path
@@ -530,6 +559,10 @@ class Monitor:
         self.usage_log = usage_log or ""
         self.usage_max_age_s = usage_max_age_s
         self.usage_interval = usage_interval
+        # Substrings naming models never to probe. They stay in the status
+        # (the gateway still lists them) and passive evidence still counts,
+        # but no probe quota is spent on them.
+        self.no_probe = tuple(x.strip().lower() for x in no_probe if x and x.strip())
         prev = self._load_previous_status()
         self.transitions = [t for t in (prev.get("transitions") or [])
                             if isinstance(t, dict)][-self.keep_transitions:]
@@ -666,7 +699,8 @@ class Monitor:
         states = merge_passive(derive_states(self.ctx.store.rows, self.ep.name), self._usage)
         models = self.models(now)
         due = pick_due(models, states, now, self.alive_interval, self.down_interval,
-                       self.structural_interval, self.usage_interval)
+                       self.structural_interval, self.usage_interval,
+                       exclude=self.no_probe)
         probed = 0
         for model, old_state in due[:self.batch]:
             self.probe_one(model, old_state)
@@ -688,6 +722,8 @@ class Monitor:
             passive = {"log": self.usage_log, "offset": self._usage_offset,
                        "max_age_s": self.usage_max_age_s,
                        "models": len(self._usage)}
+        excluded = {m for m in models
+                    if any(n in m.lower() for n in self.no_probe)}
         status = build_status(self.ep.name, models, states, now,
                               self.alive_interval, self.down_interval,
                               self.transitions,
@@ -695,7 +731,8 @@ class Monitor:
                               catalog=catalog,
                               structural_interval=self.structural_interval,
                               passive=passive,
-                              usage_interval=self.usage_interval if self.usage_log else None)
+                              usage_interval=self.usage_interval if self.usage_log else None,
+                              excluded=excluded)
         _atomic_write(self.status_path,
                       json.dumps(status, ensure_ascii=False, indent=2) + "\n")
         md_path = os.path.splitext(self.status_path)[0] + ".md"
@@ -749,6 +786,10 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--check-tools", action="store_true",
                     help="also test function calling on models that answered")
     ap.add_argument("--contains", default="", help="only monitor models matching this substring")
+    ap.add_argument("--no-probe", action="append", default=[], metavar="SUBSTR",
+                    help="never probe model ids containing this substring (repeatable). They stay "
+                         "in the status and real traffic still proves them, but no probe quota "
+                         "is spent — for a provider whose probes are slow or expensive right now")
     ap.add_argument("--webhook", default="",
                     help="POST a JSON transition to this URL on up/down changes")
     ap.add_argument("--usage-log", default="",
@@ -790,12 +831,15 @@ def main(argv: list[str] | None = None) -> int:
         check_stream=not args.no_stream, check_tools=args.check_tools,
         contains=args.contains, webhook=args.webhook,
         usage_log=args.usage_log, usage_max_age_s=args.usage_max_age,
-        usage_interval=args.usage_interval)
+        usage_interval=args.usage_interval, no_probe=tuple(args.no_probe))
     sys.stderr.write(
         f"modellens-monitor: {ep.name} — alive every {args.alive_interval:g}s, "
         f"down every {args.down_interval:g}s, batch {args.batch}\n")
     if args.usage_log:
         sys.stderr.write(f"modellens-monitor: passive evidence from {args.usage_log}\n")
+    if args.no_probe:
+        sys.stderr.write("modellens-monitor: never probing ids containing "
+                         f"{', '.join(args.no_probe)}\n")
     if args.once:
         mon.run_once()
         return 0

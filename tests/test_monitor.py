@@ -81,6 +81,13 @@ class DueLogicTest(unittest.TestCase):
         states = {"a": {"state": MON.STATE_ALIVE, "probed_ts": self.NOW - 10}}
         self.assertEqual(MON.pick_due(["a"], states, self.NOW, 3600, 21600), [])
 
+    def test_excluded_models_are_never_due_even_when_unknown(self):
+        # An unknown model is normally always due; --no-probe must win, or the
+        # monitor would probe it on the very next pass.
+        due = MON.pick_due(["opendesign-go/x", "a/fresh"], {}, self.NOW, 3600, 21600,
+                           exclude=("opendesign-go",))
+        self.assertEqual([m for m, _ in due], ["a/fresh"])
+
 
 class StatusDocumentTest(unittest.TestCase):
     NOW = 1_700_000_000.0
@@ -142,6 +149,21 @@ class StatusDocumentTest(unittest.TestCase):
         md = MON.render_status_md(s)
         self.assertIn("Recent changes", md)
         self.assertIn("went down", md)
+
+    def test_excluded_models_are_listed_without_a_due_time(self):
+        # Excluded models stay visible (the gateway still lists them) but must
+        # not claim a due time, which would read as "about to be checked".
+        states = MON.derive_states([probe_row("a/alive", True, probed_at=iso(self.NOW - 100))], "gw")
+        s = MON.build_status("gw", ["a/alive", "c/never"], states, self.NOW, 3600, 21600, [],
+                             excluded={"c/never"})
+        self.assertEqual(s["summary"]["probe_excluded"], 1)
+        entry = [m for m in s["models"] if m["id"] == "c/never"][0]
+        self.assertEqual(entry["probe"], "excluded")
+        self.assertIsNone(entry["next_due_at"])
+        self.assertEqual(entry["state"], MON.STATE_UNKNOWN)
+        md = MON.render_status_md(s)
+        self.assertIn("1 excluded from probing", md)
+        self.assertIn("c/never", md)
 
 
 class MonitorRunTest(unittest.TestCase):
@@ -275,6 +297,20 @@ class MonitorRunTest(unittest.TestCase):
         with open(self.status, encoding="utf-8") as fh:
             self.assertEqual(json.load(fh)["summary"]["alive"], 1)
 
+    def test_cli_no_probe_flag_skips_that_provider(self):
+        with mock.patch.object(M, "discover_models",
+                               return_value=["opendesign-go/x", "a/ok"]), \
+             mock.patch.object(M, "probe_model",
+                               side_effect=lambda ep, m, check_stream=True:
+                               probe_row(m, True, probed_at=iso(self.NOW))) as p:
+            rc = MON.main(["--config", self.cfg, "--data", self.data,
+                           "--status", self.status, "--once", "--batch", "5",
+                           "--no-probe", "opendesign-go"])
+        self.assertEqual(rc, 0)
+        self.assertEqual([c.args[1] for c in p.call_args_list], ["a/ok"])
+        with open(self.status, encoding="utf-8") as fh:
+            self.assertEqual(json.load(fh)["summary"]["probe_excluded"], 1)
+
     def test_contains_filter_reports_catalog_and_monitored_separately(self):
         mon = self.make_monitor(contains="a/")
 
@@ -289,6 +325,27 @@ class MonitorRunTest(unittest.TestCase):
         self.assertEqual(summary["advertised"], 2)
         self.assertEqual(summary["monitored"], 1)
         self.assertEqual(summary["alive"], 1)
+
+    def test_no_probe_models_stay_in_status_but_are_not_probed(self):
+        mon = self.make_monitor(no_probe=("opendesign-go",))
+
+        def fake(ep, model, check_stream=True):
+            return probe_row(model, True, probed_at=iso(self.NOW))
+
+        with mock.patch.object(M, "discover_models",
+                               return_value=["opendesign-go/x", "a/ok"]), \
+             mock.patch.object(M, "probe_model", side_effect=fake) as p:
+            n = mon.run_once(self.NOW)
+        self.assertEqual(n, 1)
+        self.assertEqual([c.args[1] for c in p.call_args_list], ["a/ok"])
+        with open(self.status, encoding="utf-8") as fh:
+            status = json.load(fh)
+        self.assertEqual(status["summary"]["probe_excluded"], 1)
+        ids = [m["id"] for m in status["models"]]
+        self.assertIn("opendesign-go/x", ids)
+        excluded = [m for m in status["models"] if m["id"] == "opendesign-go/x"][0]
+        self.assertEqual(excluded["probe"], "excluded")
+        self.assertIsNone(excluded["next_due_at"])
 
 
 class CatalogChangeTest(unittest.TestCase):
