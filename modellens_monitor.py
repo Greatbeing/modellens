@@ -430,6 +430,9 @@ def build_status(gateway: str, models: list[str], states: dict, now: float,
     excluded = excluded or set()
     entries = []
     counts = {STATE_ALIVE: 0, STATE_DOWN: 0, STATE_UNKNOWN: 0}
+    # Roll the same states up by provider (the id prefix) so a channel-level
+    # outage — "qwencloud: 1 alive of 49" — is visible without reading 500 rows.
+    providers: dict[str, dict] = {}
     structural_down = 0
     passive_alive = 0
     passive_down = 0
@@ -437,8 +440,17 @@ def build_status(gateway: str, models: list[str], states: dict, now: float,
         st = states.get(model)
         state = st["state"] if st else STATE_UNKNOWN
         counts[state] += 1
+        provider = model.split("/", 1)[0] if "/" in model else model
+        roll = providers.setdefault(provider, {
+            "total": 0, "alive": 0, "down": 0, "unknown": 0,
+            "structural_down": 0, "excluded": 0})
+        roll["total"] += 1
+        roll[state] += 1
+        if model in excluded:
+            roll["excluded"] += 1
         if is_structural_failure(st):
             structural_down += 1
+            roll["structural_down"] += 1
         from_usage = bool(st) and st.get("source") == "usage"
         if from_usage:
             if state == STATE_ALIVE:
@@ -504,6 +516,8 @@ def build_status(gateway: str, models: list[str], states: dict, now: float,
             "alive_pct": round(counts[STATE_ALIVE] / total * 100.0, 1) if total else 0.0,
         },
         "models": entries,
+        "providers": dict(sorted(providers.items(),
+                                  key=lambda kv: (-kv[1]["total"], kv[0]))),
         "transitions": list(transitions),
     }
     if catalog is not None:
@@ -538,6 +552,17 @@ def render_status_md(status: dict) -> str:
         f"**{s['alive']} alive ({s['alive_pct']:.0f}%)** · "
         f"{down_note} · {s['unknown']} unknown{evidence_note}{excluded_note}_", "",
     ]
+    providers = status.get("providers") or {}
+    if providers:
+        # Channel-level view: a whole provider going quiet is one line here
+        # instead of fifty scattered rows further down.
+        lines += ["## By provider", "",
+                  "| provider | alive | down | unknown | excluded | total |",
+                  "| --- | ---: | ---: | ---: | ---: | ---: |"]
+        for name, p in providers.items():
+            lines.append(f"| {name} | {p['alive']} | {p['down']} | {p['unknown']} "
+                         f"| {p['excluded']} | {p['total']} |")
+        lines.append("")
     transitions = status.get("transitions") or []
     if transitions:
         lines += ["## Recent changes", ""]

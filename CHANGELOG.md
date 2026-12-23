@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.2 - 2026-12-23
+
+### Added
+- **Per-provider rollup in the status document.** `status.json` gains a `providers` map: each id prefix (the provider) to `total`, `alive`, `down`, `unknown`, `structural_down` and `excluded`, largest first. `status.md` prints the same as a "By provider" table. A channel-level outage — one provider with 1 alive out of 49 — was previously visible only by reading 500 scattered model rows. Two tests.
+
 ## 0.3.1 - 2026-12-23
 
 ### Fixed

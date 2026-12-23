@@ -166,6 +166,32 @@ class StatusDocumentTest(unittest.TestCase):
         self.assertIn("quota / rate limit (429)", md)
         self.assertIn("## Unknown", md)
 
+    def test_providers_roll_up_the_same_states(self):
+        # One line per provider prefix: a channel-level outage should be visible
+        # without reading 500 model rows ("qwencloud: 1 alive of 49").
+        s = self._status()
+        self.assertEqual(s["providers"]["a"],
+                         {"total": 1, "alive": 1, "down": 0, "unknown": 0,
+                          "structural_down": 0, "excluded": 0})
+        self.assertEqual(s["providers"]["b"]["down"], 1)
+        self.assertEqual(s["providers"]["c"]["unknown"], 1)
+        self.assertEqual(sum(p["total"] for p in s["providers"].values()), len(s["models"]))
+        md = MON.render_status_md(s)
+        self.assertIn("## By provider", md)
+        self.assertIn("| a | 1 | 0 | 0 | 0 | 1 |", md)
+
+    def test_provider_rollup_tracks_structural_and_excluded(self):
+        rows = [probe_row("p1/x", False, 403, probed_at=iso(self.NOW - 100)),
+                probe_row("p1/y", True, probed_at=iso(self.NOW - 100))]
+        states = MON.derive_states(rows, "gw")
+        s = MON.build_status("gw", ["p1/x", "p1/y", "p1/z"], states, self.NOW,
+                             3600, 21600, [], excluded={"p1/z"})
+        p = s["providers"]["p1"]
+        self.assertEqual((p["total"], p["alive"], p["down"], p["unknown"]),
+                         (3, 1, 1, 1))
+        self.assertEqual(p["structural_down"], 1)
+        self.assertEqual(p["excluded"], 1)
+
     def test_transitions_show_in_markdown(self):
         s = self._status()
         s["transitions"] = [{"at": "2026-12-16T00:00:00Z", "model": "a/alive",

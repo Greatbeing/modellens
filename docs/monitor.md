@@ -150,6 +150,10 @@ JSON `{"gateway": ..., "at": ..., "model": ..., "from": ..., "to": ...,
   (with `next_due_at: null`) for non-chat rows
 - `intervals_s`, `transitions`, `catalog` (`checked_at`, `total`, `ids`,
   `changes`), `usage` (`log`, `offset`, `max_age_s`, `models`, `evidence`)
+- `providers`: the same states rolled up by the id prefix (the provider), largest
+  first — `total`, `alive`, `down`, `unknown`, `structural_down`, `excluded`.
+  A channel-level outage shows up as one line instead of fifty scattered rows;
+  `status.md` prints it as a "By provider" table.
 
 `usage.evidence` is the derived per-model state, not just the byte offset: the
 offset says where the log was left, and nothing in the log's future can
