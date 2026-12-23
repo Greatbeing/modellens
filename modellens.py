@@ -33,6 +33,7 @@ import hashlib
 import json
 import math
 import os
+import re
 import socket
 import ssl
 import sys
@@ -252,10 +253,130 @@ def _parse_cap_meta(item: dict) -> dict:
     return {"context_length": ctx, "vision": vision}
 
 
+# --------------------------------------------------------------------------
+# Model type: chat / embedding / image / audio / video / unknown
+# --------------------------------------------------------------------------
+# Aggregating gateways mix every modality into one /models list. Probing an
+# embedding or video model with /chat/completions always fails, and the old
+# report filed that next to genuinely dead chat models. Classification is
+# deliberately conservative: metadata first, then strong name signals, and
+# anything ambiguous stays "unknown" (still probed) rather than guessed.
+# A wrong non-chat label would silently hide a working chat model, which is
+# worse than one wasted probe.
+
+MODEL_TYPES = ("chat", "embedding", "image", "audio", "video", "unknown")
+NON_CHAT_TYPES = frozenset({"embedding", "image", "audio", "video"})
+
+# Strong name signals only. Bare "vision"/"vl"/"multimodal" are chat models
+# that accept images, never image generators, so they must not appear here.
+_NAME_TYPE_PATTERNS: tuple[tuple[str, "re.Pattern[str]"], ...] = tuple(
+    (kind, re.compile(pat)) for kind, pat in (
+        ("embedding",
+         r"embed|bge[-_/]|(^|[-_/])e5[-_/]|gte[-_/]|voyage|jina[-_/].*embed"
+         r"|nomic|mxbai|arctic-embed|text-embedding|multilingual-e5"),
+        ("video",
+         r"(^|[-_/])sora|veo[-_/0-9]|(^|[-_/])kling|runway|gen[-_]?[34]([-_/]|$)|(^|[-_/])pika|luma"
+         r"|dream-machine|hailuo|minimax-video|wan[-_]?2|wanx|seedance"
+         r"|hunyuan-video|cogvideo|mochi|ltx-video|video[-_/]?(gen|generation)"
+         r"|[-_/]video($|[-_/])|text-to-video|image-to-video|t2v|i2v"),
+        ("image",
+         r"dall[-_]?e|gpt-image|imagen|flux|stable-diffusion|sdxl|sd3"
+         r"|midjourney|ideogram|recraft|seedream|cogview|kolors|qwen-image"
+         r"|hunyuan-image|image[-_/]?(gen|generation|edit)|text-to-image"
+         r"|[-_/]image($|[-_/])|z-image|hidream|playground-v|aura[-_]?flow"),
+        ("audio",
+         r"whisper|[-_/]tts($|[-_/])|text-to-speech|speech[-_/]?(synthesis|recognition)"
+         r"|transcri|parakeet|sensevoice|cosyvoice|kokoro|f5-tts|elevenlabs"
+         r"|musicgen|(^|[-_/])suno|(^|[-_/])udio|voice[-_/]?clone|asr($|[-_/])|[-_/]asr"
+         r"|audio[-_/]?(gen|generation|transcription)|gpt-4o-mini-tts"),
+    ))
+
+# Error-body signals: a 400 that names the right endpoint or modality is
+# evidence, not a failure. Checked only on failed chat probes.
+_ERROR_TYPE_PATTERNS: tuple[tuple[str, "re.Pattern[str]"], ...] = tuple(
+    (kind, re.compile(pat)) for kind, pat in (
+        ("embedding", r"/embeddings|embedding model|not.*chat.*embedding"),
+        ("video", r"/videos|video (generation|model)|text-to-video|image-to-video"),
+        ("image", r"/images|image (generation|model)|text-to-image|dall"),
+        ("audio", r"/audio|audio (model|transcription)|text-to-speech|speech model|whisper"),
+    ))
+
+
+def _type_from_metadata(item: dict) -> str | None:
+    """Type from /models metadata, or None when the gateway does not say."""
+    arch = item.get("architecture")
+    if isinstance(arch, dict):
+        modality = str(arch.get("modality") or "").lower()
+        if "->" in modality:  # OpenRouter shape: "text+image->text"
+            out = modality.split("->", 1)[1]
+            for kind in ("embedding", "video", "image", "audio"):
+                if kind in out:
+                    return kind
+            if "text" in out:
+                return "chat"
+        outs = arch.get("output_modalities")
+        if isinstance(outs, list) and outs:
+            lowered = [str(o).lower() for o in outs]
+            for kind in ("embedding", "video", "image", "audio"):
+                if kind in lowered:
+                    return kind
+            if "text" in lowered:
+                return "chat"
+    for key in ("modality", "type", "model_type", "task"):
+        v = str(item.get(key) or "").lower()
+        if v in MODEL_TYPES and v != "unknown":
+            return v
+        if "embed" in v:
+            return "embedding"
+        if "video" in v:
+            return "video"
+        if "image" in v and "text" not in v:
+            return "image"
+        if any(w in v for w in ("audio", "speech", "tts", "transcri")):
+            return "audio"
+        if v in ("chat", "text-generation", "conversational"):
+            return "chat"
+    return None
+
+
+def classify_model_type(model: str, item: dict | None = None) -> tuple[str, str]:
+    """(type, source) for a model id; source is metadata|name|unknown.
+
+    Unknown is a real answer: the model still gets a chat probe, and a
+    successful probe is what earns it the "chat" label.
+    """
+    if isinstance(item, dict):
+        kind = _type_from_metadata(item)
+        if kind:
+            return kind, "metadata"
+    name = (model or "").lower()
+    # Chat families with audio/image in the name are still chat endpoints;
+    # only the dedicated generation lines above may claim them.
+    if "audio-preview" in name or "realtime" in name:
+        return "unknown", "unknown"
+    for kind, pat in _NAME_TYPE_PATTERNS:
+        if pat.search(name):
+            return kind, "name"
+    return "unknown", "unknown"
+
+
+def _type_from_error(text: str) -> str | None:
+    """Non-chat type named by a failed probe's error body, if any."""
+    lowered = (text or "").lower()
+    if not lowered:
+        return None
+    for kind, pat in _ERROR_TYPE_PATTERNS:
+        if pat.search(lowered):
+            return kind
+    if "does not support chat" in lowered or "not a chat model" in lowered:
+        return "unknown"  # non-chat, but the gateway did not say which kind
+    return None
+
+
 def discover_models_detailed(ep: Endpoint, timeout: float = 20) -> list[dict]:
     """Advertised models with best-effort metadata.
 
-    [{id, pricing, context_length, vision}] — the extra keys are Optional and
+    [{id, pricing, context_length, vision, type, type_source}] — extra keys are Optional and
     do not change the shape existing callers rely on. The proxy passes a short
     timeout: it rebuilds its routing table in the background and must not hang
     a request behind a slow /models.
@@ -273,10 +394,12 @@ def discover_models_detailed(ep: Endpoint, timeout: float = 20) -> list[dict]:
             mid = str(item["id"])
             pricing = _parse_pricing(item)
             meta = _parse_cap_meta(item)
+            kind, kind_source = classify_model_type(mid, item)
         elif isinstance(item, str):
             mid = item
             pricing = {"input": None, "output": None}
             meta = {"context_length": None, "vision": None}
+            kind, kind_source = classify_model_type(mid)
         else:
             continue
         if mid in seen:
@@ -284,7 +407,8 @@ def discover_models_detailed(ep: Endpoint, timeout: float = 20) -> list[dict]:
         if ep.models_filter and not any(f in mid for f in ep.models_filter):
             continue
         seen.add(mid)
-        found.append({"id": mid, "pricing": pricing, **meta})
+        found.append({"id": mid, "pricing": pricing, **meta,
+                      "type": kind, "type_source": kind_source})
     found.sort(key=lambda d: d["id"])
     return found
 
@@ -512,8 +636,18 @@ def probe_model(ep: Endpoint, model: str, check_stream: bool = True) -> dict:
         "tools_ok": None,
         "error": None,
         "error_type": None,
+        "type": "unknown",
         "probed_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
     }
+    kind, kind_source = classify_model_type(model)
+    out["type"] = kind
+    if kind in NON_CHAT_TYPES:
+        # A chat probe against an embedding/image/audio/video model can only
+        # fail; recording that as "down" was the bug. Skip the request and
+        # label it, so reports can count it separately from dead chat models.
+        out["error"] = f"non-chat model ({kind}, by {kind_source}); chat probe skipped"
+        out["error_type"] = "non_chat"
+        return out
 
     status, body, ms = _post(
         ep.chat_url,
@@ -530,6 +664,7 @@ def probe_model(ep: Endpoint, model: str, check_stream: bool = True) -> dict:
     valid, reason = _is_valid_chat_response(body)
     if status == 200 and valid:
         out["ok"] = True
+        out["type"] = "chat"  # proven by a real completion, not guessed
         msg = body["choices"][0].get("message") or {}
         content = msg.get("content")
         out["reply"] = (content or "")[:80] if isinstance(content, str) else None
@@ -537,6 +672,12 @@ def probe_model(ep: Endpoint, model: str, check_stream: bool = True) -> dict:
         text, etype = _failure_message(status, body, reason)
         out["error"] = text
         out["error_type"] = etype
+        if status in (400, 404, 422):
+            named = _type_from_error(text)
+            if named in NON_CHAT_TYPES:
+                out["type"] = named
+                out["error_type"] = "non_chat"
+                out["error"] = f"non-chat model ({named}, per gateway error): {text}"[:300]
 
     if check_stream and out["ok"]:
         sres = _probe_stream_sse(ep, model)
@@ -1176,17 +1317,17 @@ def tool_list_models(ctx: Context, args: dict) -> str:
     for ep in ctx.endpoints:
         if not ep.enabled:
             continue
-        models = discover_models(ep)
+        found = discover_models_detailed(ep)
         if pattern:
-            models = [m for m in models if pattern in m.lower()]
-        if not models and not pattern:
+            found = [d for d in found if pattern in d["id"].lower()]
+        if not found and not pattern:
             why = _discovery_failure(ep)
             if why:
                 lines.append(f"## {ep.name}  ({ep.base_url}) — unavailable\n\n{why}\n")
                 continue
-        lines.append(f"## {ep.name}  ({ep.base_url}) — {len(models)} models")
-        for m in models[:limit or len(models)]:
-            lines.append(f"- {m}")
+        lines.append(f"## {ep.name}  ({ep.base_url}) — {len(found)} models")
+        for d in found[:limit or len(found)]:
+            lines.append(f"- {d['id']}  [{d['type']}]")
         lines.append("")
     if not lines:
         return "No endpoints configured or reachable. Add one to config.json."
@@ -1477,8 +1618,12 @@ def _audit_models(rows: list[dict]) -> list[dict]:
         main_fail = sorted(fails.items(), key=lambda kv: (-kv[1], kv[0]))[0][0] if fails else None
         stream_known = [r for r in oks if r.get("stream_ok") is not None]
         tools_known = [r for r in oks if r.get("tools_ok") is not None]
+        types = [r.get("type") for r in rs if r.get("type") in MODEL_TYPES]
+        kind = ("chat" if k else
+                next((t for t in types if t in NON_CHAT_TYPES), None)
+                or (types[0] if types else "unknown"))
         out.append({
-            "model": model, "n": n, "ok": k,
+            "model": model, "n": n, "ok": k, "type": kind,
             "lats": [r["latency_ms"] for r in oks if _num(r.get("latency_ms"))],
             "ttfts": [r["ttft_ms"] for r in oks if _num(r.get("ttft_ms"))],
             "stream_ok": sum(1 for r in stream_known if r["stream_ok"]),
@@ -1505,15 +1650,17 @@ def build_audit(endpoint: str, advertised: int, rows: list[dict],
     if generated_at is None:
         generated_at = time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime())
     models = _audit_models(rows)
-    probed = len(models)
-    passes = max((m["n"] for m in models), default=0)
-    working = [m for m in models if m["ok"] > 0]
-    reliable = [m for m in models if m["ok"] == m["n"]]
-    flaky = [m for m in models if 0 < m["ok"] < m["n"]]
-    down = [m for m in models if m["ok"] == 0]
+    non_chat = [m for m in models if m["type"] in NON_CHAT_TYPES and m["ok"] == 0]
+    probed_models = [m for m in models if m not in non_chat]
+    probed = len(probed_models)
+    passes = max((m["n"] for m in probed_models), default=0)
+    working = [m for m in probed_models if m["ok"] > 0]
+    reliable = [m for m in probed_models if m["ok"] == m["n"]]
+    flaky = [m for m in probed_models if 0 < m["ok"] < m["n"]]
+    down = [m for m in probed_models if m["ok"] == 0]
     medians = [median(m["lats"]) for m in working if m["lats"]]
     ttft_medians = [median(m["ttfts"]) for m in working if m["ttfts"]]
-    thin = [m for m in models if m["n"] < MIN_EVIDENCE]
+    thin = [m for m in probed_models if m["n"] < MIN_EVIDENCE]
 
     def ms(v):
         return "-" if v is None else (f"{v / 1000:.1f}s" if v >= 10000 else f"{v:.0f}ms")
@@ -1531,8 +1678,12 @@ def build_audit(endpoint: str, advertised: int, rows: list[dict],
              f"| Models probed | {probed} |",
              f"| Probes per model | {passes} |",
              f"| **Answered at least once** | **{share(len(working), probed)}** |"]
-    if probed < advertised:
-        lines.append(f"| Not probed (limit) | {advertised - probed} |")
+    if non_chat:
+        by_kind = ", ".join(f"{k} {sum(1 for m in non_chat if m['type'] == k)}"
+                            for k in sorted({m["type"] for m in non_chat}))
+        lines.append(f"| Non-chat, not probed | {len(non_chat)} ({by_kind}) |")
+    if probed + len(non_chat) < advertised:
+        lines.append(f"| Not probed (limit) | {advertised - probed - len(non_chat)} |")
     if passes > 1:
         lines.append(f"| Answered every pass | {share(len(reliable), probed)} |")
         if flaky:
@@ -1555,7 +1706,7 @@ def build_audit(endpoint: str, advertised: int, rows: list[dict],
 
     if down or flaky:
         fails: dict[str, int] = {}
-        for m in models:
+        for m in probed_models:
             if m["fail"]:
                 fails[m["fail"]] = fails.get(m["fail"], 0) + 1
         lines += ["", "## Why models failed", "", "| reason | models |", "| --- | --- |"]
@@ -1573,6 +1724,8 @@ def build_audit(endpoint: str, advertised: int, rows: list[dict],
         return (-m["lower"], med if med is not None else 1e12, m["model"])
 
     def result(m):
+        if m["type"] in NON_CHAT_TYPES and m["ok"] == 0:
+            return f"non-chat ({m['type']})"
         if m["ok"] == 0:
             return f"down: {m['fail']}"
         if m["n"] == 1:
@@ -1582,16 +1735,17 @@ def build_audit(endpoint: str, advertised: int, rows: list[dict],
         return "flaky"
 
     lines += ["", "## Every model probed", "",
-              "| model | result | ok | full reply | first token | stream | tools |",
-              "| --- | --- | --- | --- | --- | --- | --- |"]
+              "| model | type | result | ok | full reply | first token | stream | tools |",
+              "| --- | --- | --- | --- | --- | --- | --- | --- |"]
     yn = {True: "yes", False: "no", None: "-"}
     for m in sorted(models, key=sort_key):
         med = median(m["lats"]) if m["lats"] else None
         ttft = median(m["ttfts"]) if m["ttfts"] else None
         stream = yn.get(m["stream_ok"] > 0, "-") if m["stream_n"] else "-"
         tools = yn.get(m["tools_ok"] > 0, "-") if m["tools_n"] else "-"
-        lines.append(f"| `{m['model']}`{' *' if m['n'] < MIN_EVIDENCE else ''} | {result(m)} "
-                     f"| {m['ok']}/{m['n']} | {ms(med)} | {ms(ttft)} | {stream} | {tools} |")
+        lines.append(f"| `{m['model']}`{' *' if m['n'] < MIN_EVIDENCE else ''} | {m['type']} "
+                     f"| {result(m)} | {m['ok']}/{m['n']} | {ms(med)} | {ms(ttft)} "
+                     f"| {stream} | {tools} |")
     if thin:
         lines += ["", f"`*` fewer than {MIN_EVIDENCE} probes — a snapshot, not a verdict."]
     if passes > 1:
@@ -1618,6 +1772,8 @@ AUDIT_JSON_SCHEMA = "modellens/audit@1"
 
 def _audit_verdict(m: dict) -> str:
     """One word a consumer can branch on, matching the report's result column."""
+    if m.get("type") in NON_CHAT_TYPES and m["ok"] == 0:
+        return "non_chat"
     if m["ok"] == 0:
         return "down"
     if m["ok"] == m["n"]:
@@ -1637,12 +1793,14 @@ def build_audit_json(endpoint: str, advertised: int, rows: list[dict],
     if generated_at is None:
         generated_at = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     models = _audit_models(rows)
-    probed = len(models)
-    passes = max((m["n"] for m in models), default=0)
-    working = [m for m in models if m["ok"] > 0]
-    reliable = [m for m in models if m["ok"] == m["n"]]
-    flaky = [m for m in models if 0 < m["ok"] < m["n"]]
-    down = [m for m in models if m["ok"] == 0]
+    non_chat = [m for m in models if m["type"] in NON_CHAT_TYPES and m["ok"] == 0]
+    probed_models = [m for m in models if m not in non_chat]
+    probed = len(probed_models)
+    passes = max((m["n"] for m in probed_models), default=0)
+    working = [m for m in probed_models if m["ok"] > 0]
+    reliable = [m for m in probed_models if m["ok"] == m["n"]]
+    flaky = [m for m in probed_models if 0 < m["ok"] < m["n"]]
+    down = [m for m in probed_models if m["ok"] == 0]
     medians = [median(m["lats"]) for m in working if m["lats"]]
     ttft_medians = [median(m["ttfts"]) for m in working if m["ttfts"]]
     stream_known = sum(m["stream_n"] for m in working)
@@ -1652,7 +1810,7 @@ def build_audit_json(endpoint: str, advertised: int, rows: list[dict],
         return None if v is None else round(float(v), 1)
 
     fails: dict[str, int] = {}
-    for m in models:
+    for m in probed_models:
         if m["fail"]:
             fails[m["fail"]] = fails.get(m["fail"], 0) + 1
 
@@ -1660,6 +1818,7 @@ def build_audit_json(endpoint: str, advertised: int, rows: list[dict],
     for m in sorted(models, key=lambda x: (-x["lower"], x["model"])):
         out_models.append({
             "id": m["model"],
+            "type": m["type"],
             "verdict": _audit_verdict(m),
             "probes": m["n"],
             "ok": m["ok"],
@@ -1687,6 +1846,7 @@ def build_audit_json(endpoint: str, advertised: int, rows: list[dict],
             "reliable": len(reliable),
             "flaky": len(flaky),
             "never": len(down),
+            "non_chat": len(non_chat),
             "latency_ms": {"p50": num(_pct(medians, 0.5)),
                            "p90": num(_pct(medians, 0.9)),
                            "max": num(max(medians)) if medians else None},

@@ -1313,6 +1313,75 @@ class JsonOutputTest(unittest.TestCase):
         self.assertEqual(d["models"][0]["id"], "e/m1")
         self.assertEqual(d["probes"], 1)
 
+    def test_model_type_name_heuristics(self):
+        cases = {
+            "text-embedding-3-small": "embedding",
+            "bge-large-zh-v1.5": "embedding",
+            "dall-e-3": "image",
+            "flux-pro-1.1": "image",
+            "qwen-image": "image",
+            "whisper-1": "audio",
+            "gpt-4o-mini-tts": "audio",
+            "sora-2": "video",
+            "veo-3.0-generate": "video",
+            "kling-v2-master": "video",
+            "runway-gen4": "video",
+        }
+        for model, kind in cases.items():
+            self.assertEqual(M.classify_model_type(model), (kind, "name"), model)
+
+    def test_model_type_never_flags_chat_models(self):
+        # Vision/audio-capable chat models must stay unknown (still probed),
+        # never silently hidden as non-chat.
+        for model in ("gpt-4o", "gpt-4o-audio-preview", "gpt-4o-realtime-preview",
+                      "claude-sonnet-4", "gemini-2.5-pro", "qwen2.5-vl-72b",
+                      "llama-3.2-90b-vision", "deepseek-chat", "glm-4v-plus",
+                      "kimi-k2", "grok-4", "mistral-large", "o3", "command-r-plus",
+                      "thinkingmachines/inkling", "openai/gpt-audio"):
+            self.assertEqual(M.classify_model_type(model)[0], "unknown", model)
+
+    def test_model_type_metadata_wins_over_name(self):
+        item = {"id": "flux-chat", "architecture": {"modality": "text->text"}}
+        self.assertEqual(M.classify_model_type("flux-chat", item), ("chat", "metadata"))
+        item = {"id": "mystery", "architecture": {"modality": "text->video"}}
+        self.assertEqual(M.classify_model_type("mystery", item), ("video", "metadata"))
+        item = {"id": "mystery", "architecture": {"output_modalities": ["image"]}}
+        self.assertEqual(M.classify_model_type("mystery", item), ("image", "metadata"))
+
+    def test_probe_skips_non_chat_without_request(self):
+        ep = M.Endpoint({"name": "e", "base_url": "http://x/v1"})
+        with mock.patch.object(M, "_post", side_effect=AssertionError("must not probe")):
+            row = M.probe_model(ep, "sora-2")
+        self.assertFalse(row["ok"])
+        self.assertEqual(row["type"], "video")
+        self.assertEqual(row["error_type"], "non_chat")
+
+    def test_probe_400_error_names_non_chat_type(self):
+        ep = M.Endpoint({"name": "e", "base_url": "http://x/v1"})
+        body = {"error": {"message": "This is an embedding model; use /embeddings"}}
+        with mock.patch.object(M, "_post", return_value=(400, body, 5.0)):
+            row = M.probe_model(ep, "mystery-model", check_stream=False)
+        self.assertEqual(row["type"], "embedding")
+        self.assertEqual(row["error_type"], "non_chat")
+
+    def test_audit_counts_non_chat_separately(self):
+        rows = [
+            {"model": "gpt-x", "ok": True, "latency_ms": 100, "type": "chat"},
+            {"model": "sora-2", "ok": False, "latency_ms": None, "type": "video",
+             "error_type": "non_chat", "error": "non-chat model (video)"},
+            {"model": "dead-chat", "ok": False, "latency_ms": None, "type": "unknown",
+             "status": 500, "error": "HTTP 500"},
+        ]
+        report = M.build_audit("gw", 3, rows)
+        self.assertIn("Non-chat, not probed | 1 (video 1)", report)
+        self.assertIn("| type |", report)
+        data = M.build_audit_json("gw", 3, rows)
+        self.assertEqual(data["summary"]["non_chat"], 1)
+        self.assertEqual(data["summary"]["never"], 1)
+        by_id = {m["id"]: m for m in data["models"]}
+        self.assertEqual(by_id["sora-2"]["verdict"], "non_chat")
+        self.assertEqual(by_id["sora-2"]["type"], "video")
+
     def test_format_switch_is_understood_both_ways(self):
         self.assertTrue(M._want_json({"format": "json"}))
         self.assertTrue(M._want_json({"format": "JSON"}))
