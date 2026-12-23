@@ -1,5 +1,5 @@
 {
-  "ci": "success",
+  "ci": "pending",
   "ci_source": "github api",
   "downloads": {
     "last_day": 42,
