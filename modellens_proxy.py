@@ -49,7 +49,7 @@ MAX_BODY = 16 * 1024 * 1024      # chat bodies can carry images; still bounded
 MAX_RESPONSE = 64 * 1024 * 1024  # non-stream response cap
 
 # Routing-eligible verdicts. Everything else means "do not send a user here".
-ROUTABLE_VERDICTS = ("healthy", "mixed", "unreliable")
+ROUTABLE_VERDICTS = ml.ROUTABLE_VERDICTS
 
 AUTO_ALIASES = ("auto", "auto:fast", "auto:cheap", "auto:capable", "auto:balanced")
 PROFILES = ("fast", "cheap", "capable", "balanced")
@@ -317,9 +317,10 @@ def build_table(ctx, cfg: ProxyConfig, discovery: Discovery,
                 proxy_rows=len([r for r in rows if r.get("source") == "proxy"]),
                 p95_ms=stats.get("p95_latency_ms"),
             )
-            if stats["verdict"] not in ROUTABLE_VERDICTS:
+            reason = ml.routing_exclusion(stats)
+            if reason:
                 skipped.append({"id": cand.id, "verdict": cand.verdict,
-                                "reason": f"verdict:{cand.verdict}"})
+                                "reason": reason})
                 continue
             candidates.append(cand)
 
@@ -1027,7 +1028,8 @@ class Prober(threading.Thread):
                     for c in table.candidates]
             seen = {(e, m) for e, m, _, _ in pool}
             for s in table.skipped:
-                if s.get("verdict") in ("untested", "stale"):
+                if (s.get("verdict") in ("untested", "stale") or
+                        s.get("reason") in ("verdict:stale", "no_positive_score")):
                     ep_name, _, mid = s["id"].partition("/")
                     if (ep_name, mid) not in seen:
                         pool.append((ep_name, mid, 0, None))

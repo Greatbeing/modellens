@@ -53,16 +53,22 @@ ModelLens 测量列表仅仅宣称的东西。八项能力，共用一份历史�
 
 ## 60 秒上手
 
+**离线体验：** 在源码根目录运行 `python benchmarks/reproduce.py`，无需密钥。仓库的两轮快照中，214 个模型至少回答过一次，其中只有 201 个至少通过一次流式检查。全部 359 个模型均为小样本。
+
+**检查自己的网关：** 替换示例地址，鉴权时预先设置环境变量 `GATEWAY_API_KEY`。第一段审计最多发出 3 次补全请求；第二段持续监控按需单独启动，会继续产生请求。
+
 ```bash
 pip install modellens-mcp
 
 cat > config.json <<'EOF'
-{"endpoints": [{"name": "gw", "base_url": "https://your-gateway/v1", "api_key": "sk-..."}]}
+{"endpoints": [{"name": "gw", "base_url": "https://your-gateway/v1", "api_key_env": "GATEWAY_API_KEY"}]}
 EOF
 
-# 每个模型一次真实补全（用 --limit/--passes 控制花费）
-modellens --config config.json --data history.json --once audit --endpoint gw --limit 50 --passes 2
+# 一轮，不追加流式检查
+modellens --config config.json --data history.json --once audit --endpoint gw --limit 3 --no-stream
+```
 
+```bash
 # 保持状态新鲜：存活模型每 4 小时探一次，从 Magpie 日志免费拿存活证据
 modellens-monitor --config config.json --data history.json --status status.json \
   --alive-interval 14400 --usage-log ~/.config/magpie/usage.jsonl
@@ -317,7 +323,7 @@ MIT。用吧，发布它，fork 它。
 
 - **探测要花 token。** 每次探测都是真实补全。`limit` 设得合理点，别每分钟探一百个模型。
 - **一次探测是弱证据。** 多次探测之后得分才有意义；报告会写 `n=1`，让你看到样本量。
-- **推荐的新鲜度只到上次探测为止。** 最近 6 小时没探过的模型会被标为 `stale`，永不推荐——在免费档，早上还健康的模型中午就可能被配额卡住。排名表显示每个模型上次探测是多久前；失败结论（`dead` / `quota_blocked` / `unreliable`）即使过期也会保留，因为它们说的是上次探测看到的情况。
+- **推荐看最近一次成功。** 已知最近成功距今超过 6 小时，即使刚刚探测失败，也会退出推荐。只有无时间戳成功记录的旧历史仍可参与，成功时间显示为未知。排名表保留最近尝试时间和失败诊断。
 - **延迟取决于你。** 测量里包含你的网络，不只是供应商。在 Agent 所在的地方跑它。
 - **`fast` 保留 ≥90% 的成功率门槛。** 没有达标者时它会直说，而不是给你一个不稳的“快”模型。
 - **`cheap` 对价格是诚实的。** 它优先端点宣称输入/输出为 $0 的模型；没有公布价格时，就退回到可靠性、再是延迟，并明确说明——真实每 token 成本并未收集。

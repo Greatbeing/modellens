@@ -27,8 +27,9 @@ discount:
 | 20 of 20 | 100% | **84%** |
 | 40 of 40 | 100% | **91%** |
 
-Rows with fewer than 5 probes are also flagged `low_evidence`. A model that
-answered once cannot outrank a model that answered forty times.
+Rows with fewer than 5 probes are flagged `low_evidence`. The discount applies
+to the composite score. `fast` filters on observed success and sorts by latency;
+1/1 can still beat 40/40 there. `capable` measures operational performance only.
 
 ## Verdicts
 
@@ -40,11 +41,14 @@ The report/audit assigns a short verdict to each model from its recent probes:
 - `failing` — server errors (5xx/timeouts), not mixed health
 - `quota_blocked` — 429 / quota exhausted
 - `auth_error` — 401/403: a key or permission problem, not the model itself
-- `dead` — the model is gone (404/410) or refuses chat (400)
+- `dead` — all recorded attempts returned 404 in the ranking scorer
 - `untested` / `stale` — no evidence, or evidence too old
 
-A verdict is only as fresh as its last probe. Read `low_evidence`, `probes`,
-and `probed_at` before trusting a score.
+`age_hours` measures the latest attempt. `success_age_hours` measures the latest
+dated success. Above six hours the latter excludes a model from recommendation
+and automatic routing, even if its diagnostic verdict remains `unreliable`.
+Undated legacy successes retain unknown freshness. Audit labels describe the
+sample: `reliable` means every sampled attempt passed, even for 1/1.
 
 ## Failure classes are part of the answer
 

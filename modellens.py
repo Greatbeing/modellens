@@ -513,10 +513,14 @@ def _is_valid_chat_response(body) -> tuple[bool, str]:
     choices = body.get("choices")
     if not isinstance(choices, list) or not choices:
         return False, "empty_choices"
-    first = choices[0] or {}
+    first = choices[0]
+    if not isinstance(first, dict):
+        return False, "invalid_choice"
     if first.get("finish_reason") == "error":
         return False, "finish_error"
     msg = first.get("message") or {}
+    if not isinstance(msg, dict):
+        return False, "invalid_message"
     has_payload = bool(
         (isinstance(msg.get("content"), str) and msg["content"].strip())
         or (isinstance(msg.get("reasoning_content"), str) and msg["reasoning_content"].strip())
@@ -1052,11 +1056,17 @@ def score_model(rows: list[dict], now: float | None = None) -> dict:
 
     # Freshness of the evidence: the newest probe in these rows. Raw seconds —
     # do NOT round first, or _format_age can only ever show 6-minute steps.
-    last_ts = None
+    last_ts = last_ok_ts = None
     for r in rows:
         ts = _parse_ts(r.get("probed_at"))
         if ts is not None and (last_ts is None or ts > last_ts):
             last_ts = ts
+        if r.get("ok") and ts is not None and (last_ok_ts is None or ts > last_ok_ts):
+            last_ok_ts = ts
+    # A failed attempt cannot refresh an earlier success. Legacy times may be unknown.
+    success_age = max(0.0, now - last_ok_ts) / 3600 if last_ok_ts is not None else None
+    last_success = (time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(last_ok_ts))
+                    if last_ok_ts is not None else None)
     age_hours = (max(0.0, now - last_ts) / 3600.0
                  if last_ts is not None else None)
     last_probed_at = (time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(last_ts))
@@ -1080,7 +1090,7 @@ def score_model(rows: list[dict], now: float | None = None) -> dict:
         verdict = "mixed"
 
     if (attempts and success_rate > 0 and verdict in ("healthy", "mixed")
-            and age_hours is not None and age_hours > STALE_AFTER_HOURS):
+            and success_age is not None and success_age > STALE_AFTER_HOURS):
         # Old evidence is not bad evidence — it is no evidence about *now*.
         # Failure verdicts (dead/quota_blocked/auth_error/unreliable/failing)
         # are kept: they say what the last probe found, and the age column
@@ -1098,6 +1108,7 @@ def score_model(rows: list[dict], now: float | None = None) -> dict:
             "median_latency_ms": None, "p95_latency_ms": None,
             "score": 0.0, "verdict": verdict,
             "last_probed_at": last_probed_at, "age_hours": age_hours,
+            "last_success_at": last_success, "success_age_hours": success_age,
         }
 
     # Unknown latency (ok rows with no latency recorded) earns no latency
@@ -1128,6 +1139,7 @@ def score_model(rows: list[dict], now: float | None = None) -> dict:
         "score": round(score, 1),
         "verdict": verdict,
         "last_probed_at": last_probed_at,
+        "last_success_at": last_success, "success_age_hours": success_age,
         "age_hours": age_hours,
     }
 
@@ -1162,7 +1174,7 @@ PROFILE_HINTS = {
     "fast": f"lowest median latency among models with success rate >= {FAST_MIN_SUCCESS:.0f}%",
     "cheap": "zero-priced models when the endpoint advertises pricing; otherwise "
              "reliability then latency (true per-token cost is not collected)",
-    "capable": "highest quality score, then lowest latency",
+    "capable": "highest operational score (success, speed, stability), then lowest latency",
 }
 
 
@@ -1171,12 +1183,23 @@ def _zero_priced(row: dict) -> bool:
     return p.get("input") == 0 and p.get("output") == 0
 
 
+ROUTABLE_VERDICTS = ("healthy", "mixed", "unreliable")
+
+
+def routing_exclusion(row: dict) -> str | None:
+    verdict = row.get("verdict")
+    if verdict not in ROUTABLE_VERDICTS:
+        return f"verdict:{verdict}"
+    if row.get("score", 0) <= 0:
+        return "no_positive_score"
+    age = row.get("success_age_hours")
+    if age is not None and age > STALE_AFTER_HOURS:
+        return "verdict:stale"
+    return None
+
+
 def usable_for_routing(ranking: list[dict]) -> list[dict]:
-    """Rows that may be routed to at all: some success, no failure verdict."""
-    return [r for r in ranking
-            if r.get("score", 0) > 0
-            and r.get("verdict") not in ("dead", "quota_blocked", "auth_error",
-                                         "failing", "stale", "untested")]
+    return [r for r in ranking if routing_exclusion(r) is None]
 
 
 def order_for_profile(rows: list[dict], profile: str) -> tuple[list[dict], str | None]:
@@ -1213,10 +1236,10 @@ def recommend(ranking: list[dict], profile: str) -> dict:
     criteria = PROFILE_HINTS.get(profile, PROFILE_HINTS["capable"])
     usable = usable_for_routing(ranking)
     if not usable:
-        if any(r.get("verdict") == "stale" for r in ranking):
+        if any(routing_exclusion(r) == "verdict:stale" for r in ranking):
             return {"profile": profile, "criteria": criteria, "picks": [],
                     "note": f"all models with a passing score are stale "
-                            f"(not probed in the last {STALE_AFTER_HOURS:.0f}h) — "
+                            f"(no success in the last {STALE_AFTER_HOURS:.0f}h) — "
                             f"probe again for a fresh recommendation"}
         return {"profile": profile, "criteria": criteria, "picks": [],
                 "note": "no model has a passing score yet"}
@@ -1233,7 +1256,9 @@ def recommend(ranking: list[dict], profile: str) -> dict:
             {"rank": i + 1, "id": r["id"], "score": r["score"],
              "median_latency_ms": r["median_latency_ms"],
              "success_rate": r["success_rate"], "verdict": r["verdict"],
-             "attempts": r["attempts"], "age_hours": r.get("age_hours")}
+             "attempts": r["attempts"], "age_hours": r.get("age_hours"),
+             "success_age_hours": r.get("success_age_hours"),
+             "low_evidence": r.get("low_evidence", r["attempts"] < MIN_EVIDENCE)}
             for i, r in enumerate(ordered[:5])
         ],
     }
@@ -1490,7 +1515,7 @@ def tool_ranking(ctx: Context, args: dict) -> str:
         lines.append(f"({len(untested)} more untested — pass all=true to list them)")
     stale = [r for r in ranking if r["verdict"] == "stale"]
     if stale:
-        lines.append(f"({len(stale)} stale — not probed in the last "
+        lines.append(f"({len(stale)} stale — no success in the last "
                      f"{STALE_AFTER_HOURS:.0f}h, never recommended)")
     return "\n".join(lines)
 
@@ -1504,9 +1529,12 @@ def tool_recommend(ctx: Context, args: dict) -> str:
     for p in res["picks"]:
         med = f"{p['median_latency_ms']:.0f}ms" if p["median_latency_ms"] is not None else "-"
         age = _format_age(p.get("age_hours"))
+        success_age = p.get("success_age_hours")
+        last_ok = _format_age(success_age) + " ago" if success_age is not None else "unknown"
+        warning = ", low_evidence" if p["low_evidence"] else ""
         lines.append(f"{p['rank']}. {p['id']} — score {p['score']}, "
                      f"success {p['success_rate']}%, median {med}, {p['verdict']} "
-                     f"(n={p['attempts']}, probed {age} ago)")
+                     f"(n={p['attempts']}{warning}, probed {age} ago, last success {last_ok})")
     if res.get("note"):
         lines += ["", res["note"]]
     return "\n".join(lines)

@@ -70,16 +70,27 @@ cached state) open for review in PR #2635.
 
 ## 60-second start
 
+**Try it offline** from a source checkout: `python benchmarks/reproduce.py`.
+In the [two-pass snapshot](audits/magpie-2026-12.json), 214 models answered,
+but only 201 also passed a streaming check at least once. All 359 have low
+evidence. No gateway or key is required to replay the numbers.
+
+**Check your own gateway:** set `GATEWAY_API_KEY` in your environment if required.
+Replace the example URL. The audit below makes at most three completion calls;
+continuous monitoring is optional and generates additional traffic.
+
 ```bash
 pip install modellens-mcp
 
 cat > config.json <<'EOF'
-{"endpoints": [{"name": "gw", "base_url": "https://your-gateway/v1", "api_key": "sk-..."}]}
+{"endpoints": [{"name": "gw", "base_url": "https://your-gateway/v1", "api_key_env": "GATEWAY_API_KEY"}]}
 EOF
 
-# One real completion per model (use --limit/--passes to control spend)
-modellens --config config.json --data history.json --once audit --endpoint gw --limit 50 --passes 2
+# One pass, no secondary streaming check
+modellens --config config.json --data history.json --once audit --endpoint gw --limit 3 --no-stream
+```
 
+```bash
 # Keep status current: probe alive models every 4h, take free liveness from Magpie's log
 modellens-monitor --config config.json --data history.json --status status.json \
   --alive-interval 14400 --usage-log ~/.config/magpie/usage.jsonl
@@ -408,8 +419,9 @@ MIT. Use it, ship it, fork it.
   sensible and don't probe a hundred models every minute.
 - **A single probe is weak evidence.** The score is meaningful after several
   probes; the report says `n=1` so you can see the sample size.
-- **A recommendation is only as fresh as its last probe.** A model not probed
-  in the last 6 hours is marked `stale` and never recommended — on free tiers
+- **A recommendation depends on the last success.** A known success older than
+  6 hours is excluded even if a newer probe failed. Legacy successes without
+  timestamps have unknown age and remain eligible. On free tiers
   a model that was healthy this morning can be quota-blocked by noon. The
   ranking table shows how long ago each model was last probed; failure
   verdicts (`dead` / `quota_blocked` / `unreliable`) are kept even when old,

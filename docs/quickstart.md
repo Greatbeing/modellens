@@ -16,12 +16,12 @@ gateway you already have.
 ```json
 {
   "endpoints": [
-    {"name": "gw", "base_url": "https://your-gateway/v1", "api_key": "sk-..."}
+    {"name": "gw", "base_url": "https://your-gateway/v1", "api_key_env": "GATEWAY_API_KEY"}
   ]
 }
 ```
 
-A local gateway needs no key. `models` optionally filters the advertised list;
+Set `GATEWAY_API_KEY` if your gateway requires it. `models` optionally filters the advertised list;
 `enabled: false` keeps an endpoint configured but inactive. Presets such as
 `{"preset": "openrouter"}` only prefill the URL and the key environment variable.
 
@@ -31,11 +31,12 @@ Every probe is a real completion. Check how many models the gateway advertises
 and how many actually answer:
 
 ```bash
-modellens --config config.json --data history.json --once audit --endpoint gw --limit 50 --passes 2
+modellens --config config.json --data history.json --once audit --endpoint gw --limit 3 --no-stream
 ```
 
-- `--passes 2` probes each model twice, so one lucky reply is not taken as proof.
-- `--limit 50` caps what you spend this run.
+- This smoke test makes at most three completion requests. One pass gives weak evidence.
+- `--limit` caps models, not dollars. With `--limit 50 --passes 2` and default streaming,
+  up to 100 ordinary calls and 100 follow-up streaming calls can run. Tool checks add more.
 - Add `--json` to get `modellens/audit@1` instead of markdown.
 - `modellens --once list_models --config config.json` is free (it only reads `/models`).
 
