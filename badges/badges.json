@@ -1,10 +1,10 @@
 {
-  "ci": "success",
+  "ci": "pending",
   "ci_source": "github api",
   "downloads": {
-    "last_day": 122,
-    "last_month": 2357,
-    "last_week": 1548
+    "last_day": 42,
+    "last_month": 2390,
+    "last_week": 1311
   },
   "downloads_source": "pypistats",
   "models_alive_gateway": "magpie",
