@@ -7,6 +7,7 @@ import json
 import os
 import sys
 import tempfile
+import time
 import unittest
 from unittest import mock
 
@@ -346,6 +347,63 @@ class MonitorRunTest(unittest.TestCase):
         excluded = [m for m in status["models"] if m["id"] == "opendesign-go/x"][0]
         self.assertEqual(excluded["probe"], "excluded")
         self.assertIsNone(excluded["next_due_at"])
+
+    def test_unchanged_pass_does_not_rewrite_the_status(self):
+        # A pass with nothing due changes nothing. On a 508-model gateway the
+        # JSON is ~180 KB and the markdown ~25 KB, and rewriting them every
+        # --tick (10 s) cost ~2 GB/day of identical bytes.
+        self.seed([probe_row("a/x", True, probed_at=iso(self.NOW - 10))])
+        mon = self.make_monitor()
+        with mock.patch.object(M, "discover_models", return_value=["a/x"]), \
+             mock.patch.object(M, "probe_model") as p:
+            mon.run_once(self.NOW)
+            p.assert_not_called()                  # nothing due
+            first = os.path.getmtime(self.status)
+            written = os.path.getsize(self.status)
+            time.sleep(0.02)
+            mon.run_once(self.NOW + 1)
+        self.assertEqual(os.path.getsize(self.status), written)
+        self.assertEqual(os.path.getmtime(self.status), first)
+        with open(self.status, encoding="utf-8") as fh:
+            self.assertEqual(json.load(fh)["summary"]["alive"], 1)
+
+    def test_status_still_refreshes_after_the_interval(self):
+        # Skipping identical writes must not turn the file into a dead letter:
+        # past --status-interval it is rewritten even without a change.
+        self.seed([probe_row("a/x", True, probed_at=iso(self.NOW - 10))])
+        mon = self.make_monitor(status_interval=300)
+        with mock.patch.object(M, "discover_models", return_value=["a/x"]):
+            mon.run_once(self.NOW)
+            first = os.path.getmtime(self.status)
+            time.sleep(0.02)
+            mon.run_once(self.NOW + 400)           # interval elapsed
+        self.assertGreater(os.path.getmtime(self.status), first)
+
+    def test_a_change_is_written_even_inside_the_interval(self):
+        self.seed([probe_row("a/x", True, probed_at=iso(self.NOW - 100000))])
+        mon = self.make_monitor(status_interval=3600)
+
+        def fake(ep, model, check_stream=True):
+            return probe_row(model, False, 429, probed_at=iso(self.NOW))
+
+        with mock.patch.object(M, "discover_models", return_value=["a/x"]), \
+             mock.patch.object(M, "probe_model", side_effect=fake):
+            mon.run_once(self.NOW)
+        with open(self.status, encoding="utf-8") as fh:
+            self.assertEqual(json.load(fh)["summary"]["down"], 1)
+
+    def test_signature_ignores_the_clocks(self):
+        a = MON.build_status("gw", ["a/x"], {}, self.NOW, 3600, 21600, [],
+                             catalog={"checked_at": "2026-01-01T00:00:00Z"})
+        b = MON.build_status("gw", ["a/x"], {}, self.NOW + 50, 3600, 21600, [],
+                             catalog={"checked_at": "2026-01-01T00:01:00Z"})
+        self.assertEqual(MON.Monitor._status_signature(a),
+                         MON.Monitor._status_signature(b))
+        c = MON.build_status("gw", ["a/x"], {}, self.NOW + 50, 3600, 21600, [],
+                             catalog={"checked_at": "2026-01-01T00:01:00Z"})
+        c["summary"]["alive"] = 9
+        self.assertNotEqual(MON.Monitor._status_signature(a),
+                            MON.Monitor._status_signature(c))
 
 
 class CatalogChangeTest(unittest.TestCase):

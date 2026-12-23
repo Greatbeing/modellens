@@ -545,7 +545,7 @@ class Monitor:
                  keep_transitions: int = 100, now_fn=time.time,
                  sleep_fn=time.sleep, out=None, usage_log: str = "",
                  usage_max_age_s: float = 86400.0, usage_interval: float = 86400.0,
-                 no_probe: tuple[str, ...] = ()):
+                 no_probe: tuple[str, ...] = (), status_interval: float = 300.0):
         self.ctx = ctx
         self.ep = ep
         self.status_path = status_path
@@ -571,6 +571,14 @@ class Monitor:
         # (the gateway still lists them) and passive evidence still counts,
         # but no probe quota is spent on them.
         self.no_probe = tuple(x.strip().lower() for x in no_probe if x and x.strip())
+        # A pass with nothing due changes nothing, so rewriting the status is
+        # pure wear: on a 508-model gateway the JSON is ~180 KB and the markdown
+        # ~25 KB, rewritten every --tick (10 s) = ~2.6 GB/day for identical
+        # bytes. Skip identical writes, but still refresh once per
+        # status_interval so the file stays a visible heartbeat.
+        self.status_interval = max(0.0, float(status_interval))
+        self._status_sig: str | None = None
+        self._status_ts = 0.0
         prev = self._load_previous_status()
         self.transitions = [t for t in (prev.get("transitions") or [])
                             if isinstance(t, dict)][-self.keep_transitions:]
@@ -637,6 +645,28 @@ class Monitor:
         for model in [m for m, ev in self._usage.items()
                       if float(ev.get("probed_ts") or 0.0) < cutoff]:
             del self._usage[model]
+
+    @staticmethod
+    def _status_signature(status: dict) -> str:
+        """What actually changed, ignoring the clocks that move on every pass.
+
+        ``updated_at`` and ``catalog.checked_at`` differ on every pass even
+        when every model, count and evidence entry is identical, so comparing
+        the rendered document directly would never find two passes equal.
+        """
+        doc = dict(status)
+        doc.pop("updated_at", None)
+        catalog = dict(doc.get("catalog") or {})
+        catalog.pop("checked_at", None)
+        doc["catalog"] = catalog
+        # ``next_due_at`` is dropped from the per-model entries for the same
+        # reason: for a never-probed model it is literally "now", so it moves
+        # every pass while nothing about the model has changed. Whenever a
+        # model really changes, its state, evidence, latency or ``probed_at``
+        # changes with it, so nothing is lost.
+        doc["models"] = [{k: v for k, v in m.items() if k != "next_due_at"}
+                         for m in (doc.get("models") or [])]
+        return json.dumps(doc, sort_keys=True, ensure_ascii=False)
 
     def _load_previous_status(self) -> dict:
         try:
@@ -787,6 +817,14 @@ class Monitor:
                               passive=passive,
                               usage_interval=self.usage_interval if self.usage_log else None,
                               excluded=excluded)
+        sig = self._status_signature(status)
+        if (sig == self._status_sig and self.status_interval > 0
+                and now - self._status_ts < self.status_interval):
+            # Nothing changed and the file is still fresh enough to be read as
+            # a heartbeat: rewriting identical bytes only wears the disk.
+            return status
+        self._status_sig = sig
+        self._status_ts = now
         _atomic_write(self.status_path,
                       json.dumps(status, ensure_ascii=False, indent=2) + "\n")
         md_path = os.path.splitext(self.status_path)[0] + ".md"
@@ -844,6 +882,10 @@ def main(argv: list[str] | None = None) -> int:
                     help="never probe model ids containing this substring (repeatable). They stay "
                          "in the status and real traffic still proves them, but no probe quota "
                          "is spent — for a provider whose probes are slow or expensive right now")
+    ap.add_argument("--status-interval", type=float, default=300.0,
+                    help="rewrite status.json/status.md at least this often (default 300s). "
+                         "An unchanged pass is not rewritten, so a 500-model status is not "
+                         "re-serialised every --tick for identical bytes")
     ap.add_argument("--webhook", default="",
                     help="POST a JSON transition to this URL on up/down changes")
     ap.add_argument("--usage-log", default="",
@@ -885,7 +927,8 @@ def main(argv: list[str] | None = None) -> int:
         check_stream=not args.no_stream, check_tools=args.check_tools,
         contains=args.contains, webhook=args.webhook,
         usage_log=args.usage_log, usage_max_age_s=args.usage_max_age,
-        usage_interval=args.usage_interval, no_probe=tuple(args.no_probe))
+        usage_interval=args.usage_interval, no_probe=tuple(args.no_probe),
+        status_interval=args.status_interval)
     sys.stderr.write(
         f"modellens-monitor: {ep.name} — alive every {args.alive_interval:g}s, "
         f"down every {args.down_interval:g}s, batch {args.batch}\n")

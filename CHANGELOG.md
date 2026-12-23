@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.21 - 2026-12-23
+
+### Fixed
+- **An unchanged pass no longer rewrites the status files.** Every `--tick` (10 s) rebuilt and atomically rewrote `status.json` and `status.md` even when no model was due and nothing had changed: on a 508-model gateway that is ~180 KB + 25 KB every 10 s, about 1.8 GB/day of identical bytes, and the same churn on both deployed gateways. `write_status()` now compares a signature that ignores the moving clocks (`updated_at`, `catalog.checked_at`) and the per-model `next_due_at` (for a never-probed model that value is literally "now", so it moved every pass while the model did not change), and skips the write when nothing changed — while still rewriting at least every `--status-interval` (default 300 s) so the file stays a visible heartbeat. Four tests.
+
 ## 0.2.20 - 2026-12-23
 
 ### Added

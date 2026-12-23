@@ -23,6 +23,13 @@ Among due models, unknown ones first, then oldest-probed first. A single pass
 probes up to `--batch` (default 5) and sleeps `--tick` between passes; `--once`
 does one pass and exits.
 
+A pass that finds nothing due writes nothing: the status files are rewritten
+only when the document actually changed (the moving clocks are excluded from
+the comparison), or every `--status-interval` (default 300s) so the file still
+reads as a heartbeat rather than a dead letter. On a 508-model gateway the JSON
+is ~180 KB and the markdown ~25 KB, so rewriting them on every 10-second tick
+was ~1.8 GB/day of identical bytes.
+
 Why structural failures get their own longer interval: on two live gateways
 72% and 85% of down models were in that group, so probing them every 6 hours
 spent quota to learn nothing.
@@ -104,6 +111,7 @@ JSON `{"gateway": ..., "at": ..., "model": ..., "from": ..., "to": ...,
 | `--check-tools` | off | also test tool calling on alive models |
 | `--contains` | all | only monitor ids containing this substring (full catalogue count is still reported as `advertised`) |
 | `--no-probe SUBSTR` | none | never probe ids containing this substring (repeatable); they stay in the status and real traffic still proves them |
+| `--status-interval` | 300 | rewrite the status files at least this often; an unchanged pass is not rewritten |
 | `--webhook URL` | — | POST transitions/catalog changes |
 | `--usage-log PATH` | — | gateway usage log for passive evidence (Magpie format) |
 | `--usage-max-age` | 86400 | ignore usage entries older than this |
