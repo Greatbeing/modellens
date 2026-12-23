@@ -191,14 +191,14 @@
           <article class="feature reveal">
             <div class="feature-icon i-cyan" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l2.2-7 4.1 14L15.5 12H21"/></svg></div>
             <h3>Probe</h3>
-            <p class="what">One real completion per model measures success, latency, TTFT, tool-calling, and the failure class behind every error.</p>
+            <p class="what">A chat request measures response and latency. Follow-up requests check streaming, TTFT and optional tool calls.</p>
             <p class="problem"><span class="p-label">Problem</span> It is listed — but does it answer, how fast, and why not?</p>
           </article>
 
           <article class="feature reveal">
             <div class="feature-icon i-violet" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V11M10 20V4M16 20v-7M22 20H2"/></svg></div>
             <h3>Rank</h3>
-            <p class="what">Wilson 95% lower bound on success, plus speed and stability. Thin evidence is flagged <code>low_evidence</code>, never trusted.</p>
+            <p class="what">Wilson 95% lower bound on success, plus speed and stability. Samples below five attempts carry a <code>low_evidence</code> flag.</p>
             <p class="problem"><span class="p-label">Problem</span> A lucky first reply must not top the table.</p>
           </article>
 
@@ -264,7 +264,7 @@
             <span class="pulse-dot small" aria-hidden="true"></span>
             <span>All five share one evidence file</span>
             <code>history.json</code>
-            <span class="flow-store-meta">one store · one scoring model · 358 tests</span>
+            <span class="flow-store-meta">one store · one scoring model · 478 tests</span>
           </div>
           <div class="flow-options">
             <a class="flow-option" href="https://github.com/Greatbeing/modellens/blob/main/docs/audit.md" target="_blank" rel="noopener">
@@ -381,19 +381,19 @@
 
           <article class="quick-card reveal">
             <div class="quick-head"><span class="quick-num">02</span><h3>Point it at a gateway</h3></div>
-            <p>Any OpenAI-compatible endpoint; a local gateway needs no key.</p>
+            <p>Save as config.json. Set GATEWAY_API_KEY in your environment if required.</p>
             <div class="code-block"><button class="copy-btn" type="button" data-copy aria-label="Copy config">Copy</button><pre><code>{
   "endpoints": [{"name": "gw",
     "base_url": "https://your-gateway/v1",
-    "api_key": "sk-..."}]
+    "api_key_env": "GATEWAY_API_KEY"}]
 }</code></pre></div>
           </article>
 
           <article class="quick-card reveal">
             <div class="quick-head"><span class="quick-num">03</span><h3>Audit once</h3></div>
-            <p>One real completion per model. Cap the spend with <code>--limit</code>.</p>
+            <p>At most three completion requests in this example. Your provider may charge for them.</p>
             <div class="code-block"><button class="copy-btn" type="button" data-copy aria-label="Copy audit command">Copy</button><pre><code>modellens --config config.json --data history.json \
-  --once audit --endpoint gw --limit 50 --passes 2</code></pre></div>
+  --once audit --endpoint gw --limit 3 --no-stream</code></pre></div>
           </article>
 
           <article class="quick-card reveal">
@@ -440,7 +440,7 @@
           <a class="int-card reveal" href="https://github.com/Greatbeing/modellens/tree/main/integrations/newapi" target="_blank" rel="noopener">
             <span class="int-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 3 8l9 5 9-5-9-5Z"/><path d="m3 12 9 5 9-5M3 16l9 5 9-5"/></svg></span>
             <h3>New API <span class="int-app">audit + prune</span></h3>
-            <p>Every channel × every model, through New API's own test endpoint. <code>--apply-prune</code> removes the dead ones — backup first, <code>--restore</code> available.</p>
+            <p>Every channel × every model, through New API's own test endpoint. <code>--apply-prune</code> removes only failures confirmed by a second audit; backup first, verified <code>--restore</code>.</p>
           </a>
           <a class="int-card reveal" href="https://github.com/Greatbeing/modellens/tree/main/integrations/magpie" target="_blank" rel="noopener">
             <span class="int-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l2.2-7 4.1 14L15.5 12H21"/></svg></span>
@@ -478,13 +478,13 @@
           <div class="final-glow" aria-hidden="true"></div>
           <span class="kicker">Open source · MIT</span>
           <h2>Stop guessing what works.</h2>
-          <p>One install. One audit. The truth about your gateway — then keep it current at near-zero token cost.</p>
+          <p>Audit your gateway. Keep it current with scheduled probes and evidence from existing traffic.</p>
           <div class="final-actions">
             <a class="btn btn-primary btn-lg" href="#quickstart">Start in 60 seconds <span class="arrow" aria-hidden="true">→</span></a>
             <a class="btn btn-ghost btn-lg" href="https://github.com/Greatbeing/modellens" target="_blank" rel="noopener">Star on GitHub</a>
           </div>
           <div class="final-meta">
-            <span>Python 3.9+</span><span>Zero dependencies</span><span>358 tests</span><span>MIT licensed</span>
+            <span>Python 3.9+</span><span>Zero dependencies</span><span>478 tests</span><span>MIT licensed</span>
           </div>
         </div>
       </div>
