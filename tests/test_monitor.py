@@ -653,6 +653,32 @@ class PassiveUsageTest(unittest.TestCase):
         ev, _ = MON.read_usage(self.log, 0, 86400.0, self.NOW, "gw")
         self.assertEqual(set(ev), {"gw/model-real"})
 
+    def test_renamed_probe_clients_are_still_not_evidence(self):
+        # Magpie derives `agent` from the request's User-Agent, then from the
+        # executable name. Our own probes therefore kept arriving under names
+        # nobody predicted: before 0.2.19 the console-script launcher
+        # (Simple-Launcher-Executable) and the installed monitor exe
+        # (ModelLens-Monitor). Measured on the local log: 312 catalogue ids
+        # looked "proven by traffic" and only 9 came from a real client.
+        names = ("ModelLens-Monitor", "modellens", "modellens/0.2.19",
+                 "Simple-Launcher-Executable", "PYTHON-URLLIB")
+        entries = []
+        for i, name in enumerate(names):
+            e = self.entry("gw/model-%d" % i)
+            e["agent"] = name
+            entries.append(e)
+        real = self.entry("gw/model-real"); real["agent"] = "dsh"
+        self.write_log(*entries, real)
+        ev, _ = MON.read_usage(self.log, 0, 86400.0, self.NOW, "gw")
+        self.assertEqual(set(ev), {"gw/model-real"})
+
+    def test_our_own_client_user_agent_is_recognised(self):
+        # The UA this package now sends must be filtered, or the fix only holds
+        # until the next release renames it again.
+        self.assertTrue(M.CLIENT_USER_AGENT.lower().startswith("modellens/"))
+        self.assertTrue(MON.is_synthetic_usage({"agent": M.CLIENT_USER_AGENT}))
+        self.assertFalse(MON.is_synthetic_usage({"agent": "dsh"}))
+
     def test_routing_group_request_credits_the_model_that_served_it(self):
         # Measured on a real 511-model gateway: a client asking for a routing
         # group logs req="group/auto-x" and model="deepseek-v4.1-flash". Keying

@@ -33,10 +33,17 @@ If the gateway keeps a request log, pass `--usage-log`. Magpie writes one line
 per served request to `~/.config/magpie/usage.jsonl` (model, provider, status,
 latency, TTFT, error type, agent). ModelLens reads it from a byte offset and
 treats entries from **real clients** as evidence. Probe traffic is not
-evidence: rows from ModelLens's own active probes (`agent: Python-urllib`) and
-Magpie's provider tests (`agent: magpie`, `source: probe`/`search`,
-`kind: provider_test`…) are skipped, otherwise a probe would certify itself as
-"real traffic":
+evidence: rows from ModelLens's own active probes and Magpie's provider tests
+(`agent: magpie`, `source: probe`/`search`, `kind: provider_test`…) are
+skipped, otherwise a probe would certify itself as "real traffic".
+
+Magpie fills `agent` from the request's User-Agent and falls back to the
+executable name, so our probes used to show up as `Python-urllib`,
+`ModelLens-Monitor` or `Simple-Launcher-Executable` depending on how they were
+launched — **312 ids looked traffic-proven on the local gateway when only 9
+were.** Every ModelLens request now sends `User-Agent: modellens/<version>`,
+and the filter matches that prefix (plus the launcher name) instead of a list
+of guessed executable names:
 
 - a model that answered real traffic is proven alive without a probe;
 - a failure records why (client cancellations are ignored — they say nothing

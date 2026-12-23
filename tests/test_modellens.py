@@ -1397,5 +1397,65 @@ class JsonOutputTest(unittest.TestCase):
         self.assertFalse(M._want_json({"json": "false"}))
 
 
+class ClientUserAgentTest(unittest.TestCase):
+    """Every request ModelLens makes must say who it is.
+
+    Magpie fills usage.jsonl's `agent` from the User-Agent, falling back to the
+    executable name. Without an explicit UA our probes got logged under names
+    that changed with how they were launched (Python-urllib, ModelLens-Monitor,
+    Simple-Launcher-Executable), which made them indistinguishable from real
+    client traffic in the passive-evidence path.
+    """
+
+    def _capture(self, call):
+        seen = {}
+
+        class FakeResp:
+            status = 200
+
+            def read(self):
+                return b"{}"
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                return False
+
+        def fake_urlopen(req, timeout=None):
+            seen["ua"] = req.get_header("User-agent")
+            return FakeResp()
+
+        with mock.patch.object(M.urllib.request, "urlopen", fake_urlopen):
+            call()
+        return seen.get("ua")
+
+    def test_get_and_post_identify_themselves(self):
+        ua_get = self._capture(lambda: M._get("http://h/v1/models", 5))
+        ua_post = self._capture(
+            lambda: M._post("http://h/v1/chat/completions", {"model": "m"}, 5))
+        for ua in (ua_get, ua_post):
+            self.assertIsNotNone(ua, "no User-Agent header was sent")
+            self.assertTrue(ua.startswith("modellens/"), ua)
+
+    def test_stream_probe_identifies_itself(self):
+        seen = {}
+
+        class FakeResp:
+            status = 200
+
+        def fake_urlopen(req, timeout=None):
+            seen["ua"] = req.get_header("User-agent")
+            return FakeResp()
+
+        ep = M.Endpoint({"name": "e", "base_url": "http://h/v1"})
+        with mock.patch.object(M.urllib.request, "urlopen", fake_urlopen):
+            M._open_stream(ep, "m")
+        self.assertTrue((seen.get("ua") or "").startswith("modellens/"), seen)
+
+    def test_user_agent_carries_the_version(self):
+        self.assertIn(M.SERVER_VERSION, M.CLIENT_USER_AGENT)
+
+
 if __name__ == '__main__':
     unittest.main()

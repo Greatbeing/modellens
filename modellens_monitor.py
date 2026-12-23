@@ -187,7 +187,15 @@ def read_usage(path: str, offset: int, max_age_s: float, now: float,
     return evidence, offset
 
 
-SYNTHETIC_USAGE_AGENTS = frozenset({"python-urllib", "magpie"})
+# Magpie derives the log's `agent` field from the request's User-Agent, falling
+# back to the executable name when there is none. That makes our own probes
+# arrive under names that cannot be enumerated in advance: `Python-urllib`
+# (urllib's default), `modellens` (our own UA since 0.2.19) and
+# `simple-launcher-executable` (pip's console-script launcher, before 0.2.19).
+# Matching a prefix, not just a fixed list, is what stops a probe from
+# certifying itself as real traffic under a name nobody predicted.
+SYNTHETIC_USAGE_AGENT_PREFIXES = ("modellens",)
+SYNTHETIC_USAGE_AGENTS = frozenset({"python-urllib", "magpie", "simple-launcher-executable"})
 SYNTHETIC_USAGE_SOURCES = frozenset({"probe", "search"})
 SYNTHETIC_USAGE_KINDS = frozenset({"provider_test", "model_list", "api_detect", "auto_mode_check_inferred"})
 
@@ -195,7 +203,7 @@ SYNTHETIC_USAGE_KINDS = frozenset({"provider_test", "model_list", "api_detect", 
 def is_synthetic_usage(obj: dict) -> bool:
     """Rows in Magpie's usage log that ModelLens/Magpie generated themselves."""
     agent = str(obj.get("agent") or "").strip().lower()
-    if agent in SYNTHETIC_USAGE_AGENTS:
+    if agent in SYNTHETIC_USAGE_AGENTS or agent.startswith(SYNTHETIC_USAGE_AGENT_PREFIXES):
         return True
     source = str(obj.get("source") or "").strip().lower()
     if source in SYNTHETIC_USAGE_SOURCES:

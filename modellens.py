@@ -48,6 +48,13 @@ PROTOCOL_VERSION = "2024-11-05"
 SERVER_NAME = "modellens"
 SERVER_VERSION = "0.2.19"
 
+# Every request ModelLens makes carries this. Magpie derives its usage-log
+# `agent` field from the User-Agent (or, with none, from the executable name),
+# so our probes otherwise arrive under names we cannot predict
+# (`Python-urllib`, `ModelLens-Monitor`, `Simple-Launcher-Executable`) and the
+# passive-evidence filter cannot tell our traffic from a real client's.
+CLIENT_USER_AGENT = f"modellens/{SERVER_VERSION}"
+
 # How hard a probe pushes a model: enough to expose broken routing, cheap enough
 # to run often. A probe is a real request, so it costs a few tokens.
 PROBE_PROMPT = "Reply with exactly: OK"
@@ -130,7 +137,8 @@ def _network_error_body(exc: Exception) -> dict:
 
 def _post(url: str, payload: dict, timeout: float, headers: dict | None = None) -> tuple[int, dict, float]:
     body = json.dumps(payload).encode()
-    hdrs = {"Content-Type": "application/json", "Accept": "application/json"}
+    hdrs = {"Content-Type": "application/json", "Accept": "application/json",
+            "User-Agent": CLIENT_USER_AGENT}
     if headers:
         hdrs.update(headers)
     req = urllib.request.Request(url, data=body, headers=hdrs, method="POST")
@@ -147,7 +155,7 @@ def _post(url: str, payload: dict, timeout: float, headers: dict | None = None) 
 
 
 def _get(url: str, timeout: float, headers: dict | None = None) -> tuple[int, dict, float]:
-    hdrs = {"Accept": "application/json"}
+    hdrs = {"Accept": "application/json", "User-Agent": CLIENT_USER_AGENT}
     if headers:
         hdrs.update(headers)
     req = urllib.request.Request(url, headers=hdrs, method="GET")
@@ -527,7 +535,8 @@ def _open_stream(ep: Endpoint, model: str):
     req = urllib.request.Request(
         ep.chat_url, data=json.dumps(payload).encode("utf-8"),
         headers={**ep.headers(), "Content-Type": "application/json",
-                 "Accept": "text/event-stream"},
+                 "Accept": "text/event-stream",
+                 "User-Agent": CLIENT_USER_AGENT},
         method="POST")
     started = time.monotonic()
     try:
