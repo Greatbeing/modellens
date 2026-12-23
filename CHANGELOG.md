@@ -2,6 +2,19 @@
 
 ## 0.3.0 - 2026-12-23
 
+### Behaviour change / upgrade note
+- **Stale evidence no longer routes by default.** Normal proxy candidates must
+  have fresh evidence (a success within 6 hours). If every candidate's evidence
+  is stale, the proxy now returns no verified candidate instead of silently
+  routing on old evidence. To restore the old fallback explicitly, set
+  `"allow_stale_fallback": true` — it is used only when no fresh candidate is
+  eligible and is reported as `stale_fallback`. `"strict_evidence": true`
+  (opt-in) goes further: it forbids stale fallback and `permissive_caps`
+  entirely and requires fresh repeated chat evidence plus fresh measured
+  `stream`/`tools`/`json`. Magpie users upgrading: if routing suddenly finds
+  no candidate, refresh evidence with an audit/probe first, or opt in to
+  `allow_stale_fallback` knowingly.
+
 ### Added
 - **Offline evidence tools** (no network, discovery or credentials):
   `modellens demo` (bundled 359-model snapshot), `doctor` (per-model eligibility
