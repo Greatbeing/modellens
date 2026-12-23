@@ -75,6 +75,13 @@ Behaviour worth knowing:
   upstream expects the client's own credential (compatibility mode) —
   understand that the client's key will then be sent to whichever
   endpoint serves the request.
+- **The caller's `User-Agent` is forwarded.** Magpie fills its usage log's
+  `agent` field from that header, so a request routed through the proxy is
+  still recorded as the real client and can count as passive evidence for the
+  monitor. Substituting ModelLens's own UA would have relabelled callers as
+  synthetic probe traffic — the monitor would then discard exactly the traffic
+  the proxy exists to carry. When the caller sends no UA, the proxy invents
+  none.
 - **Failover only before the first byte.** After bytes reach the client a retry
   would duplicate output and the token bill, so the error is surfaced instead.
 - **A 4xx is never retried** and never recorded as a model failure: it is the

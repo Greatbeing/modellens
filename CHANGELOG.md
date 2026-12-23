@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.20 - 2026-12-23
 
 ### Added
 - **Model type labels: chat / embedding / image / audio / video / unknown.** Aggregating gateways mix every modality into one `/models` list, and a chat probe against an embedding or video model always failed — filed next to genuinely dead chat models. Classification is metadata-first (`architecture.modality`, `output_modalities`, `type`/`task` fields), then conservative name signals (sora/veo/kling, dall-e/flux, whisper/tts, embed…), and anything ambiguous stays `unknown` and still gets probed — vision/audio-capable chat models are never hidden. Non-chat models skip the chat probe entirely; a 400 whose error body names the right endpoint (`/embeddings`, `/images`, `/audio`, `/videos`) is relabelled instead of counted as down. `list_models` shows `[type]`, audit reports gain a type column and count non-chat separately, audit JSON adds `type` per model, `verdict: "non_chat"`, and `summary.non_chat`. Validated on OpenRouter's public catalogue (488 models): 466 chat / 15 image / 5 audio / 2 video by metadata; name-only flags 7, all true image generators, zero chat false positives.
