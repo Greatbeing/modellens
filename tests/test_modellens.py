@@ -1326,6 +1326,10 @@ class JsonOutputTest(unittest.TestCase):
             "veo-3.0-generate": "video",
             "kling-v2-master": "video",
             "runway-gen4": "video",
+            "foo-video": "video",
+            "foo-video-v2": "video",
+            "hunyuan-video": "video",
+            "acme/video-model-1": "video",
         }
         for model, kind in cases.items():
             self.assertEqual(M.classify_model_type(model), (kind, "name"), model)
@@ -1337,7 +1341,8 @@ class JsonOutputTest(unittest.TestCase):
                       "claude-sonnet-4", "gemini-2.5-pro", "qwen2.5-vl-72b",
                       "llama-3.2-90b-vision", "deepseek-chat", "glm-4v-plus",
                       "kimi-k2", "grok-4", "mistral-large", "o3", "command-r-plus",
-                      "thinkingmachines/inkling", "openai/gpt-audio"):
+                      "thinkingmachines/inkling", "openai/gpt-audio",
+                      "myvideochat", "videochat-7b"):
             self.assertEqual(M.classify_model_type(model)[0], "unknown", model)
 
     def test_model_type_metadata_wins_over_name(self):
