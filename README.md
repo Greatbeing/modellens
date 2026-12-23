@@ -213,8 +213,12 @@ modellens-monitor --config config.json --data history.json --status status.json
   and 85% of the down models were in this group, so this is most of the wasted
   quota. A transient failure (429, timeout, 5xx) keeps the shorter interval
   because it really can recover.
-- **Sequential** — one probe at a time, the honest setting (concurrency caused
-  self-inflicted 429s in testing). `--batch` caps how many models one pass probes.
+- **Sequential by default, concurrent when you ask** — `--concurrency N` runs up
+  to N probes in flight at once (measured: 16 in flight, 9.3× on 11 models and
+  14,927 probes/h on 24 healthy models, zero 429s); a 429 seen under concurrency
+  is re-checked serially, so our own concurrency cannot be recorded as a model
+  failure. `--batch` caps how many models one pass probes; `--adaptive-timeout`
+  derives a per-model deadline from its own history instead of the flat 90 s.
 - **Transitions** — `alive → down` and `down → alive` are recorded in
   `status.json` (last 100) and printed; `--webhook URL` POSTs each one as JSON.
 - **Catalog changes** — every `--discover-interval` (default 600s) it re-reads

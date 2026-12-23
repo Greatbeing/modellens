@@ -959,5 +959,163 @@ class PassiveUsageTest(unittest.TestCase):
         self.assertIn("gw/fresh", mon._usage)
 
 
+class ConcurrencyTest(unittest.TestCase):
+    """--concurrency: one wave for a whole batch, 429s re-checked serially."""
+
+    NOW = 1_700_000_000.0
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.cfg = os.path.join(self.tmp, "config.json")
+        with open(self.cfg, "w", encoding="utf-8") as fh:
+            json.dump({"endpoints": [{"name": "gw", "base_url": "http://gw/v1"}]}, fh)
+        self.data = os.path.join(self.tmp, "history.json")
+        self.status = os.path.join(self.tmp, "status.json")
+
+    def make_monitor(self, **kw):
+        ctx = M.Context(self.cfg, self.data)
+        kw.setdefault("now_fn", lambda: self.NOW)
+        kw.setdefault("sleep_fn", lambda s: None)
+        return MON.Monitor(ctx, ctx.endpoints[0], self.status, **kw)
+
+    def seed(self, rows):
+        st = M.Store(self.data)
+        st.append(rows)
+
+    def _due(self, models):
+        return [probe_row(m, True, probed_at=iso(self.NOW - 7200)) for m in models]
+
+    def test_concurrency_probes_a_whole_batch_in_one_wave(self):
+        models = ["a", "b", "c", "d"]
+        self.seed(self._due(models))
+        mon = self.make_monitor(concurrency=4, batch=4)
+        calls = []
+
+        def fake(ep, model, check_stream=True):
+            calls.append(model)
+            return probe_row(model, True, probed_at=iso(self.NOW), latency=50.0)
+
+        with mock.patch.object(M, "discover_models", return_value=models), \
+             mock.patch.object(M, "probe_model", side_effect=fake):
+            n = mon.run_once(self.NOW)
+        self.assertEqual(n, 4)
+        self.assertEqual(sorted(calls), models)
+        with open(self.status, encoding="utf-8") as fh:
+            self.assertEqual(json.load(fh)["summary"]["alive"], 4)
+
+    def test_self_induced_429_is_rechecked_and_the_limit_backs_off(self):
+        models = ["a", "b", "c", "d"]
+        self.seed(self._due(models))
+        mon = self.make_monitor(concurrency=4, batch=4)
+        seen = {"a": 0}
+
+        def fake(ep, model, check_stream=True):
+            if model == "a":
+                seen["a"] += 1
+                if seen["a"] == 1:
+                    return probe_row(model, False, 429, probed_at=iso(self.NOW))
+            return probe_row(model, True, probed_at=iso(self.NOW))
+
+        with mock.patch.object(M, "discover_models", return_value=models), \
+             mock.patch.object(M, "probe_model", side_effect=fake):
+            mon.run_once(self.NOW)
+        # 429 under concurrency, then OK when probed alone -> it was ours.
+        self.assertEqual(seen["a"], 2)
+        rows_a = [r for r in mon.ctx.store.rows if r["model"] == "a"]
+        self.assertTrue(rows_a[-1]["ok"])
+        self.assertEqual(sum(1 for r in rows_a if r.get("status") == 429), 0)
+        self.assertEqual(mon.transitions, [])      # no bogus alive -> down
+        self.assertEqual(mon._limit, 2)            # AIMD: 4 -> 2
+
+    def test_a_429_that_survives_the_serial_recheck_is_believed(self):
+        models = ["a", "b"]
+        self.seed(self._due(models))
+        mon = self.make_monitor(concurrency=2, batch=2)
+
+        def fake(ep, model, check_stream=True):
+            if model == "a":
+                return probe_row(model, False, 429, probed_at=iso(self.NOW))
+            return probe_row(model, True, probed_at=iso(self.NOW))
+
+        with mock.patch.object(M, "discover_models", return_value=models), \
+             mock.patch.object(M, "probe_model", side_effect=fake):
+            mon.run_once(self.NOW)
+        self.assertEqual(mon._limit, 2)            # genuine quota, no backoff
+        self.assertEqual([(t["model"], t["to"]) for t in mon.transitions],
+                         [("a", "down")])
+
+    def test_loop_sleeps_only_when_a_pass_probed_nothing(self):
+        # Work-conserving: no tick sleep after a pass that did work.
+        ctx = M.Context(self.cfg, self.data)
+        sleeps = []
+        mon = MON.Monitor(ctx, ctx.endpoints[0], self.status,
+                          now_fn=lambda: self.NOW, sleep_fn=lambda s: sleeps.append(s))
+        with mock.patch.object(mon, "run_once", side_effect=[2, 0, 1]):
+            mon.loop(max_iterations=3)
+        self.assertEqual(sleeps, [mon.tick])
+
+
+class AdaptiveTimeoutTest(unittest.TestCase):
+    NOW = 1_700_000_000.0
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.cfg = os.path.join(self.tmp, "config.json")
+        with open(self.cfg, "w", encoding="utf-8") as fh:
+            json.dump({"endpoints": [{"name": "gw", "base_url": "http://gw/v1"}]}, fh)
+        self.data = os.path.join(self.tmp, "history.json")
+        self.status = os.path.join(self.tmp, "status.json")
+
+    def make_monitor(self, **kw):
+        ctx = M.Context(self.cfg, self.data)
+        return MON.Monitor(ctx, ctx.endpoints[0], self.status,
+                           now_fn=lambda: self.NOW, sleep_fn=lambda s: None, **kw)
+
+    def seed(self, rows):
+        st = M.Store(self.data)
+        st.append(rows)
+
+    def test_helper_uses_fast_floor_slow_cap_and_default(self):
+        self.assertEqual(MON.adaptive_timeout([]), MON.ADAPTIVE_TIMEOUT_DEFAULT)
+        fast = [probe_row("a", True, latency=500.0) for _ in range(5)]
+        self.assertEqual(MON.adaptive_timeout(fast), MON.ADAPTIVE_TIMEOUT_FLOOR)
+        slow = [probe_row("a", True, latency=45000.0)]
+        self.assertEqual(MON.adaptive_timeout(slow), M.PROBE_TIMEOUT)
+        mixed = [probe_row("a", True, latency=1000.0) for _ in range(9)]
+        mixed.append(probe_row("a", True, latency=10000.0))
+        self.assertEqual(MON.adaptive_timeout(mixed), 30.0)
+
+    def test_adaptive_timeout_is_passed_per_model_only_when_opted_in(self):
+        seen = {}
+        # a: five fast successes -> floor 15 s; b: no history -> default 30 s
+        self.seed([probe_row("a", True, latency=500.0, probed_at=iso(self.NOW - 7200))
+                   for _ in range(5)])
+        mon = self.make_monitor(adaptive_timeout=True)
+
+        def fake(ep, model, check_stream=True, timeout=None):
+            seen[model] = timeout
+            return probe_row(model, True, probed_at=iso(self.NOW), latency=50.0)
+
+        with mock.patch.object(M, "discover_models", return_value=["a", "b"]), \
+             mock.patch.object(M, "probe_model", side_effect=fake):
+            mon.run_once(self.NOW)
+        self.assertEqual(seen["a"], 15.0)
+        self.assertEqual(seen["b"], MON.ADAPTIVE_TIMEOUT_DEFAULT)
+
+        # default (off): no timeout keyword reaches probe_model at all
+        self.data = os.path.join(self.tmp, "history2.json")
+        calls = []
+        mon2 = self.make_monitor()
+
+        def fake2(ep, model, check_stream=True):
+            calls.append(model)
+            return probe_row(model, True, probed_at=iso(self.NOW), latency=50.0)
+
+        with mock.patch.object(M, "discover_models", return_value=["a", "b"]), \
+             mock.patch.object(M, "probe_model", side_effect=fake2):
+            mon2.run_once(self.NOW)
+        self.assertEqual(sorted(calls), ["a", "b"])
+
+
 if __name__ == "__main__":
     unittest.main()

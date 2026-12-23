@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.4.0 - 2026-12-23
+
+### Added
+- **`modellens-monitor --concurrency N` - bounded concurrent probing.** Up to N probes in flight at once (default 1: the serial loop). Rows are persisted once per wave (one history rewrite instead of one per probe); a 429 seen while several probes are in flight is re-checked serially so our own concurrency can never be recorded as a model failure - if the 429 vanishes on the serial check the row is replaced and the AIMD limit halves, if it persists it is a genuine quota state. Transitions are recorded once per model from the settled row. Measured on the local gateway: 11 models serial 73.5 s -> 16 in flight 7.9 s (9.3x); 24 healthy models, 16 in flight: 5.8 s = 14,927 probes/h, all HTTP 200, zero 429.
+- **`modellens-monitor --adaptive-timeout` - per-model probe deadlines.** From the model's own success latencies: 3x p95, floor 15 s, default 30 s when it never answered, cap 90 s. On the local 1084-row history the 27 timeouts were 2340 s = 33 % of all probe time; the rule would cut probe time by about 27 %. Opt-in because a slow-but-working model can be cut (1.4 % of recorded successes were slower than the deadline) - the default deadline stays 90 s.
+- `probe_model`, `_probe_stream_sse`, `_open_stream`, `probe_tools` and `probe_json` take an optional per-call `timeout` (default `PROBE_TIMEOUT`).
+
+### Changed
+- **Work-conserving loop.** The monitor sleeps `--tick` only after a pass that found nothing due. Before, every busy pass also slept 10 s; the measured peak of 414 probes/h matched the loop's own ceiling of 421/h (5 / (5 x 6.56 s + 10 s)).
+- **History writes are batched per wave** (one `Store.append` per pass instead of one per probe).
+- Six new tests; 487 tests pass.
+
 ## 0.3.2 - 2026-12-23
 
 ### Added

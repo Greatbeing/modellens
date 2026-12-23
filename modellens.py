@@ -46,7 +46,7 @@ from statistics import median
 
 PROTOCOL_VERSION = "2024-11-05"
 SERVER_NAME = "modellens"
-SERVER_VERSION = "0.3.2"
+SERVER_VERSION = "0.4.0"
 
 # Every request ModelLens makes carries this. Magpie derives its usage-log
 # `agent` field from the User-Agent (or, with none, from the executable name),
@@ -593,12 +593,13 @@ def _failure_message(status: int, body, reason: str) -> tuple[str, str | None]:
     return f"HTTP {status}", None
 
 
-def _open_stream(ep: Endpoint, model: str):
+def _open_stream(ep: Endpoint, model: str, timeout: float | None = None):
     """Open a stream:true chat completion. Returns (status, resp|None, ms, err).
 
     err is None on success; on failure it is {"type": ..., "message": ...} or a
     short text. Separated from the SSE loop so tests can stub the transport.
     """
+    tmo = PROBE_TIMEOUT if timeout is None else timeout
     payload = {"model": model,
                "messages": [{"role": "user", "content": PROBE_PROMPT}],
                "max_tokens": STREAM_PROBE_MAX_TOKENS,
@@ -611,7 +612,7 @@ def _open_stream(ep: Endpoint, model: str):
         method="POST")
     started = time.monotonic()
     try:
-        resp = urllib.request.urlopen(req, timeout=PROBE_TIMEOUT)
+        resp = urllib.request.urlopen(req, timeout=tmo)
         return resp.status, resp, (time.monotonic() - started) * 1000.0, None
     except urllib.error.HTTPError as exc:
         try:
@@ -624,7 +625,7 @@ def _open_stream(ep: Endpoint, model: str):
         return 0, None, (time.monotonic() - started) * 1000.0, {"type": etype, "message": msg}
 
 
-def _probe_stream_sse(ep: Endpoint, model: str) -> dict:
+def _probe_stream_sse(ep: Endpoint, model: str, timeout: float | None = None) -> dict:
     """Streaming probe: validate SSE blocks, measure TTFT and total latency.
 
     stream_ok means HTTP 200 AND at least one delta chunk carrying real output
@@ -633,7 +634,10 @@ def _probe_stream_sse(ep: Endpoint, model: str) -> dict:
     not mistaken for success; `complete` records a proper finish_reason/[DONE].
     """
     out = {"ok": False, "status": 0, "ttft_ms": None, "latency_ms": None, "error": None}
-    status, resp, open_ms, err = _open_stream(ep, model)
+    if timeout is None:
+        status, resp, open_ms, err = _open_stream(ep, model)
+    else:
+        status, resp, open_ms, err = _open_stream(ep, model, timeout=timeout)
     out["status"] = status
     if resp is None:
         out["latency_ms"] = round(open_ms, 1)
@@ -713,8 +717,16 @@ def _probe_stream_sse(ep: Endpoint, model: str) -> dict:
     return out
 
 
-def probe_model(ep: Endpoint, model: str, check_stream: bool = True) -> dict:
-    """Run one real request. Cancelled/failed/timeout are all recorded."""
+def probe_model(ep: Endpoint, model: str, check_stream: bool = True,
+                timeout: float | None = None) -> dict:
+    """Run one real request. Cancelled/failed/timeout are all recorded.
+
+    ``timeout`` is the per-request deadline in seconds (``None`` = PROBE_TIMEOUT).
+    The monitor derives it per model from that model's own successful latencies:
+    a model that normally answers in ~2 s needs a far shorter deadline than the
+    flat 90 s that let a handful of hung models eat a third of all probe time.
+    """
+    tmo = PROBE_TIMEOUT if timeout is None else timeout
     out: dict = {
         "model": model,
         "endpoint": ep.name,
@@ -744,7 +756,7 @@ def probe_model(ep: Endpoint, model: str, check_stream: bool = True) -> dict:
          "messages": [{"role": "user", "content": PROBE_PROMPT}],
          "max_tokens": PROBE_MAX_TOKENS,
          "stream": False},
-        timeout=PROBE_TIMEOUT,
+        timeout=tmo,
         headers=ep.headers(),
     )
     out["status"] = status
@@ -773,7 +785,10 @@ def probe_model(ep: Endpoint, model: str, check_stream: bool = True) -> dict:
                 out["error"] = f"non-chat model ({named}, per gateway error): {text}"[:300]
 
     if check_stream and out["ok"]:
-        sres = _probe_stream_sse(ep, model)
+        if timeout is None:
+            sres = _probe_stream_sse(ep, model)
+        else:
+            sres = _probe_stream_sse(ep, model, timeout=tmo)
         out["stream_ok"] = sres["ok"]
         out["complete_ok"] = sres.get("complete") if sres["ok"] else False
         out["ttft_ms"] = sres["ttft_ms"]
@@ -783,7 +798,7 @@ def probe_model(ep: Endpoint, model: str, check_stream: bool = True) -> dict:
     return out
 
 
-def probe_tools(ep: Endpoint, model: str) -> bool | None:
+def probe_tools(ep: Endpoint, model: str, timeout: float | None = None) -> bool | None:
     tool = {
         "type": "function",
         "function": {
@@ -803,7 +818,7 @@ def probe_tools(ep: Endpoint, model: str) -> bool | None:
          "tools": [tool],
          "max_tokens": TOOLS_PROBE_MAX_TOKENS,
          "stream": False},
-        timeout=PROBE_TIMEOUT,
+        timeout=PROBE_TIMEOUT if timeout is None else timeout,
         headers=ep.headers(),
     )
     if status != 200:
@@ -824,12 +839,12 @@ def probe_tools(ep: Endpoint, model: str) -> bool | None:
         return False
 
 
-def probe_json(ep: Endpoint, model: str) -> bool | None:
+def probe_json(ep: Endpoint, model: str, timeout: float | None = None) -> bool | None:
     status, body, _ = _post(ep.chat_url, {
         "model": model, "stream": False, "max_tokens": JSON_PROBE_MAX_TOKENS,
         "response_format": {"type": "json_object"},
         "messages": [{"role": "user", "content": 'Return exactly this JSON object: {"ping":"pong"}'}],
-    }, timeout=PROBE_TIMEOUT, headers=ep.headers())
+    }, timeout=PROBE_TIMEOUT if timeout is None else timeout, headers=ep.headers())
     if status != 200:
         return None
     if not _is_valid_chat_response(body)[0]:

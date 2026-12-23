@@ -18,6 +18,7 @@ import json
 import os
 import sys
 import tempfile
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -49,6 +50,40 @@ STRUCTURAL_STATUSES = frozenset({400, 402, 403, 404, 410})
 # routable evidence for 6 hours out of every 24. Half the bar keeps it routable
 # continuously, with a full interval of margin for a slow or stalled pass.
 USAGE_INTERVAL = ml.STALE_AFTER_HOURS * 3600.0 / 2.0
+
+# --probe deadline per model. The flat ml.PROBE_TIMEOUT (90 s) is what a hung
+# model costs; on the local 1084-row history 27 timeout rows were 2340 s — a
+# third of all probe time. A model that has answered in ~2 s does not need 90 s
+# to tell us it is hung again. This is opt-in (--adaptive-timeout): a model
+# can be slow-and-working (1.4 % of recorded successes were slower than a
+# 3×p95 deadline), so by default the deadline stays 90 s and no classification
+# can change. `adaptive_timeout()` only proposes a deadline; the caller opts in.
+ADAPTIVE_TIMEOUT_FLOOR = 15.0
+ADAPTIVE_TIMEOUT_FACTOR = 3.0
+ADAPTIVE_TIMEOUT_DEFAULT = 30.0
+ADAPTIVE_TIMEOUT_WINDOW = 50
+
+
+def adaptive_timeout(rows: list[dict], floor: float = ADAPTIVE_TIMEOUT_FLOOR,
+                     factor: float = ADAPTIVE_TIMEOUT_FACTOR,
+                     default: float = ADAPTIVE_TIMEOUT_DEFAULT,
+                     cap: float = ml.PROBE_TIMEOUT,
+                     window: int = ADAPTIVE_TIMEOUT_WINDOW) -> float:
+    """Probe deadline (seconds) for one model, from its own success history.
+
+    Uses the 95th percentile of the last ``window`` successful latencies —
+    scaled by ``factor`` with a floor — so a fast model gets a short deadline
+    while a model that has legitimately taken 40 s keeps a long one. No
+    success on record falls back to ``default``. Never above ``cap``.
+    """
+    lat = [r["latency_ms"] for r in rows
+           if r.get("ok") and isinstance(r.get("latency_ms"), (int, float))
+           and not isinstance(r.get("latency_ms"), bool)]
+    if not lat:
+        return float(default)
+    lat = sorted(lat[-window:])
+    p95 = lat[min(len(lat) - 1, int(round(len(lat) * 0.95)))]
+    return max(float(floor), min(float(cap), factor * float(p95) / 1000.0))
 
 
 def _now_iso(now: float | None = None) -> str:
@@ -626,7 +661,8 @@ class Monitor:
                  sleep_fn=time.sleep, out=None, usage_log: str = "",
                  usage_max_age_s: float = 86400.0, usage_interval: float = USAGE_INTERVAL,
                  no_probe: tuple[str, ...] = (), status_interval: float = 300.0,
-                 client_block_interval: float = 900.0):
+                 client_block_interval: float = 900.0,
+                 concurrency: int = 1, adaptive_timeout: bool = False):
         self.ctx = ctx
         self.ep = ep
         self.status_path = status_path
@@ -679,11 +715,23 @@ class Monitor:
         usage_prev = prev.get("usage") if isinstance(prev.get("usage"), dict) else {}
         self._usage_offset = int(usage_prev.get("offset") or 0)
         self._usage = self._restore_usage(usage_prev.get("evidence"))
+        # Bounded concurrency: how many probes may be in flight at once. 1 is
+        # the old serial loop (unchanged); 16 measured 9.3x on 11 models and
+        # 14,927 probes/h on 24. The AIMD limit below only backs off when a
+        # 429 disappears on a serial re-check (i.e. our concurrency caused it).
+        self.concurrency = max(1, int(concurrency))
+        self.adaptive_timeout = bool(adaptive_timeout)
+        self._limit = self.concurrency
+        self._clean_waves = 0
+        # Threads share transitions/catalog lists and the log stream when
+        # concurrency > 1.
+        self._lock = threading.RLock()
 
     # -- helpers ---------------------------------------------------------
     def _log(self, message: str) -> None:
         try:
-            self.out.write(f"modellens-monitor: {message}\n")
+            with self._lock:
+                self.out.write(f"modellens-monitor: {message}\n")
         except Exception:
             pass
 
@@ -804,19 +852,28 @@ class Monitor:
             self._notify({"event": "catalog", "at": at,
                           "added": added, "removed": removed})
     # -- probing ---------------------------------------------------------
-    def probe_one(self, model: str, old_state: str) -> dict:
-        row = ml.probe_model(self.ep, model, check_stream=self.check_stream)
+    def probe_one(self, model: str, old_state: str, timeout: float | None = None,
+                  persist: bool = True, record: bool = True) -> dict:
+        # The extra keyword is passed only when set, so existing callers/mocks
+        # that patch probe_model with a 3-argument signature still work.
+        if timeout is None:
+            row = ml.probe_model(self.ep, model, check_stream=self.check_stream)
+        else:
+            row = ml.probe_model(self.ep, model, check_stream=self.check_stream,
+                                 timeout=timeout)
         row["source"] = "monitor"
         if self.check_tools and row.get("ok"):
-            row["tools_ok"] = ml.probe_tools(self.ep, model)
-        self.ctx.store.append([row])
+            row["tools_ok"] = (ml.probe_tools(self.ep, model) if timeout is None
+                               else ml.probe_tools(self.ep, model, timeout=timeout))
+        if persist:
+            self.ctx.store.append([row])
         if row.get("error_type") == "non_chat" or ml.is_client_block(row):
             self._log(f"{self.ep.name}/{model}: no chat evidence ({row.get('error_type')})")
             return row
         new_state = STATE_ALIVE if row.get("ok") else STATE_DOWN
         tail = "" if new_state == STATE_ALIVE else f" ({ml._failure_class(row)})"
         self._log(f"{self.ep.name}/{model}: {new_state} {row.get('latency_ms')}ms{tail}")
-        if old_state in (STATE_ALIVE, STATE_DOWN) and old_state != new_state:
+        if record and old_state in (STATE_ALIVE, STATE_DOWN) and old_state != new_state:
             self._record_transition(model, old_state, new_state, row)
         return row
 
@@ -828,9 +885,10 @@ class Monitor:
             "to": new,
             "fail": None if new == STATE_ALIVE else ml._failure_class(row),
         }
-        self.transitions.append(t)
-        if len(self.transitions) > self.keep_transitions:
-            del self.transitions[:-self.keep_transitions]
+        with self._lock:
+            self.transitions.append(t)
+            if len(self.transitions) > self.keep_transitions:
+                del self.transitions[:-self.keep_transitions]
         self._log(f"[transition] {model}: {old} -> {new}"
                   + (f" ({t['fail']})" if t["fail"] else ""))
         if self.webhook:
@@ -868,14 +926,85 @@ class Monitor:
                        self.structural_interval, self.usage_interval,
                        exclude=self.no_probe,
                        client_block_interval=self.client_block_interval)
-        probed = 0
-        for model, old_state in due[:self.batch]:
-            self.probe_one(model, old_state)
-            probed += 1
-            if self.pace:
-                self.sleep_fn(self.pace)
+        slots = due[:self.batch]
+        probed = self._probe_wave(slots) if slots else 0
         self.write_status(now)
         return probed
+
+    def _timeouts_for(self, slots) -> dict:
+        """Per-model deadlines, only when --adaptive-timeout is on."""
+        if not self.adaptive_timeout:
+            return {}
+        grouped = self.ctx.store.grouped_snapshot()
+        return {model: adaptive_timeout(grouped.get((self.ep.name, model), []))
+                for model, _ in slots}
+
+    def _probe_wave(self, slots) -> int:
+        """Probe one pass's models. Up to ``--concurrency`` in flight at once.
+
+        With concurrency 1 this is the old serial loop, unchanged. With more:
+
+        * rows are persisted once per wave (one history rewrite instead of one
+          per probe);
+        * a 429 seen while several probes were in flight is re-checked serially.
+          If that serial check succeeds, the 429 was caused by our own
+          concurrency, not by the model's quota — the row is replaced and the
+          AIMD limit is halved. A 429 that persists on the serial re-check is a
+          genuine model state;
+        * transitions are recorded once per model from the settled row, so a
+          self-induced 429 cannot leak into the transition list.
+        """
+        timeouts = self._timeouts_for(slots)
+        if self.concurrency <= 1 or len(slots) <= 1:
+            rows = []
+            for model, old_state in slots:
+                rows.append(self.probe_one(model, old_state,
+                                           timeout=timeouts.get(model), persist=False))
+                if self.pace:
+                    self.sleep_fn(self.pace)
+            self.ctx.store.append(rows)
+            return len(rows)
+
+        from concurrent.futures import ThreadPoolExecutor
+        limit = max(1, min(self._limit, self.concurrency))
+        with ThreadPoolExecutor(max_workers=limit) as pool:
+            futs = [pool.submit(self.probe_one, model, old_state,
+                                timeouts.get(model), False, False)
+                    for model, old_state in slots]
+            rows = [f.result() for f in futs]
+
+        old_by_model = {model: old_state for model, old_state in slots}
+        suspects = [i for i, r in enumerate(rows) if r.get("status") == 429]
+        self_caused = 0
+        for i in suspects:
+            model = rows[i].get("model")
+            confirm = self.probe_one(model, old_by_model.get(model),
+                                     timeout=timeouts.get(model), persist=False,
+                                     record=False)
+            if confirm.get("ok"):
+                self_caused += 1
+            rows[i] = confirm  # the settled row replaces the 429, one row per model
+        if self_caused:
+            self._limit = max(1, self._limit // 2)
+            self._clean_waves = 0
+            self._log(f"[concurrency] {self_caused} 429(s) vanished on serial "
+                      f"re-check -> limit {self._limit}")
+        elif not suspects:
+            self._clean_waves += 1
+            if self._clean_waves >= 3 and self._limit < self.concurrency:
+                self._limit += 1
+                self._clean_waves = 0
+                self._log(f"[concurrency] clean waves -> limit {self._limit}")
+
+        self.ctx.store.append(rows)
+        for i, (model, old_state) in enumerate(slots):
+            r = rows[i] if i < len(rows) else None
+            if r is None or r.get("error_type") == "non_chat" or ml.is_client_block(r):
+                continue
+            new_state = STATE_ALIVE if r.get("ok") else STATE_DOWN
+            if old_state in (STATE_ALIVE, STATE_DOWN) and old_state != new_state:
+                self._record_transition(model, old_state, new_state, r)
+        return len(rows)
 
     def write_status(self, now: float | None = None) -> dict:
         now = self.now_fn() if now is None else now
@@ -921,11 +1050,17 @@ class Monitor:
     def loop(self, max_iterations: int | None = None) -> None:
         iterations = 0
         while True:
-            self.run_once()
+            probed = self.run_once()
             iterations += 1
             if max_iterations is not None and iterations >= max_iterations:
                 return
-            self.sleep_fn(self.tick)
+            # Work-conserving: only sleep when this pass found nothing due. If
+            # probes ran, the queue may still hold work and the next pass
+            # starts at once. The old unconditional sleep cost every busy
+            # wave 10 s: measured peak 414 probes/h while the loop's own
+            # ceiling was 421/h — i.e. it was sleeping while work waited.
+            if probed == 0:
+                self.sleep_fn(self.tick)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -952,6 +1087,19 @@ def main(argv: list[str] | None = None) -> int:
                          "to probe every down model the same")
     ap.add_argument("--batch", type=int, default=5,
                     help="max models to probe per pass (default 5)")
+    ap.add_argument("--concurrency", type=int, default=1,
+                    help="how many probes may be in flight at once (default 1 = the serial "
+                         "loop). With --concurrency N, set --batch >= N or a pass cannot "
+                         "use them. Measured: 16 in flight -> 9.3x on 11 models, 14,927 "
+                         "probes/h on 24 healthy models. A 429 seen while several probes "
+                         "are in flight is re-checked serially before it is believed, and "
+                         "the limit halves if it vanishes")
+    ap.add_argument("--adaptive-timeout", action="store_true",
+                    help="per-model probe deadline from that model's own success latencies "
+                         "(3x p95, floor 15s, default 30s, cap 90s). Measured: 33%% of probe "
+                         "time was 27 timeouts at the flat 90s deadline. Opt-in: a slow "
+                         "success can be cut (1.4%% of recorded successes were slower than "
+                         "such a deadline), so the default deadline stays 90s")
     ap.add_argument("--client-block-interval", type=float, default=900.0,
                     help="seconds before retrying a model whose last attempt was rejected "
                          "by the probe client (default 900); prevents blocked ids from "
@@ -1023,7 +1171,8 @@ def main(argv: list[str] | None = None) -> int:
         usage_log=args.usage_log, usage_max_age_s=args.usage_max_age,
         usage_interval=args.usage_interval, no_probe=tuple(args.no_probe),
         status_interval=args.status_interval,
-        client_block_interval=args.client_block_interval)
+        client_block_interval=args.client_block_interval,
+        concurrency=args.concurrency, adaptive_timeout=args.adaptive_timeout)
     sys.stderr.write(
         f"modellens-monitor: {ep.name} — alive every {args.alive_interval:g}s, "
         f"down every {args.down_interval:g}s, batch {args.batch}\n")

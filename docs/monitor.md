@@ -104,6 +104,27 @@ waits `--client-block-interval` (default 900 s) before being retried; a
 blocked-only model also sorts after never-probed models. If it keeps being
 blocked, the limitation is the probe client, not a model failure.
 
+## Throughput: concurrency and adaptive timeout
+
+`--concurrency N` lets up to N probes be in flight at once (default 1, the
+serial loop). The loop is work-conserving: it sleeps `--tick` only after a pass
+that found nothing due, so a backlog drains without a 10 s pause between waves.
+Rows are persisted once per wave. A 429 that arrives while several probes were
+in flight is re-checked serially: if that re-check succeeds, the 429 was our
+own concurrency (the row is replaced and the AIMD limit halves); a 429 that
+persists is a genuine model state. Transitions are recorded once per model
+from the settled row. Measured on the local gateway: 11 models serial 73.5 s
+-> 16 in flight 7.9 s (9.3x); 24 healthy models, 16 in flight: 5.8 s =
+14,927 probes/h, all HTTP 200, zero 429.
+
+`--adaptive-timeout` replaces the flat 90 s deadline with a per-model one
+derived from that model's own success latencies (3x p95, floor 15 s, default
+30 s when it has never answered, cap 90 s). On the local history the 27
+timeouts were 2340 s = 33 % of all probe time; the rule would cut probe time
+by about 27 %. It is opt-in because a slow-but-working model can be cut
+(1.4 % of recorded successes were slower than the deadline) - the default
+deadline stays 90 s so no classification changes by default.
+
 ## Transitions and webhooks
 
 `alive → down` and `down → alive` are recorded in `transitions` (last 100) and
@@ -124,6 +145,8 @@ JSON `{"gateway": ..., "at": ..., "model": ..., "from": ..., "to": ...,
 | `--down-interval` | 21600 | seconds for a transient down model |
 | `--structural-interval` | 86400 | seconds for a structural failure; set equal to `--down-interval` for the old uniform behaviour |
 | `--batch` | 5 | models per pass |
+| `--concurrency` | 1 | probes in flight at once (set `--batch` >= it). A 429 seen under concurrency is re-checked serially; the AIMD limit halves if it vanishes |
+| `--adaptive-timeout` | off | per-model deadline from its own success latencies (3x p95, floor 15 s, default 30 s, cap 90 s) |
 | `--client-block-interval` | 900 | seconds before retrying a model whose last attempt was rejected by the probe client; prevents blocked ids from monopolising the batch |
 | `--tick` | 10 | seconds between passes |
 | `--pace` | 0 | seconds between probes inside a pass |
