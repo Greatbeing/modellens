@@ -444,3 +444,5 @@ recommendations, discovery/pricing parsing, response validation, the streaming
 probe, argument parsing and the MCP wire protocol; `tests/test_proxy.py` covers
 the routing proxy end to end. CI runs the suite on Python 3.9 through 3.13 on
 every push and PR.
+
+[![ModelLens — listed on Serverdex](https://serverdex.io/brand/badge.svg)](https://serverdex.io/server/io-github-greatbeing-modellens?utm_source=badge)
