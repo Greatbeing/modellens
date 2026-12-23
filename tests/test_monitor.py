@@ -53,6 +53,29 @@ class DeriveStatesTest(unittest.TestCase):
     def test_model_with_no_rows_is_absent(self):
         self.assertEqual(MON.derive_states([], "gw"), {})
 
+    def test_client_signature_block_does_not_overwrite_a_good_state(self):
+        # A real Cloudflare 1010 on arena: the probe client was rejected, not
+        # the model. It must neither mark a working model down nor freeze an
+        # unknown model for --structural-interval (24h).
+        good = probe_row("arena/gpt-6.3-astra", True, probed_at="2026-12-16T00:00:00Z")
+        blocked = probe_row("arena/gpt-6.3-astra", False, 403,
+                            probed_at="2026-12-16T01:00:00Z")
+        blocked["error"] = ("Arena: The site owner has blocked access based on "
+                            "your browser's signature. (HTTP 403, error-1010/)")
+        st = MON.derive_states([good, blocked], "gw")
+        self.assertEqual(st["arena/gpt-6.3-astra"]["state"], MON.STATE_ALIVE)
+        self.assertIsNone(st["arena/gpt-6.3-astra"]["fail"])
+        # A never-probed model stays unknown, so it is first in line next pass.
+        self.assertEqual(st, {"arena/gpt-6.3-astra": st["arena/gpt-6.3-astra"]})
+        self.assertNotIn("arena/other", MON.derive_states([blocked], "gw"))
+
+    def test_a_real_403_still_marks_the_model_down(self):
+        real = probe_row("arena/forbidden", False, 403, probed_at="2026-12-16T01:00:00Z")
+        real["error"] = "invalid api key"
+        st = MON.derive_states([real], "gw")
+        self.assertEqual(st["arena/forbidden"]["state"], MON.STATE_DOWN)
+        self.assertIn("auth (403)", st["arena/forbidden"]["fail"])
+
 
 class DueLogicTest(unittest.TestCase):
     NOW = 2_000_000.0

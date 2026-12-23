@@ -1196,6 +1196,23 @@ class FailureClassTest(unittest.TestCase):
     def test_unknown_status_still_falls_back(self):
         self.assertEqual(M._failure_class({"status": 418}), "other (418)")
 
+    def test_cloudflare_client_signature_block_is_not_a_model_failure(self):
+        # A real 403 on the local gateway: all 40 arena models were marked
+        # "auth (403)" and frozen for 24h by the monitor, while opencode got
+        # 49/49 HTTP 200 on arena/gpt-6.3-astra. Cloudflare 1010 rejected our
+        # probe client's browser signature, not the model.
+        row = {"status": 403, "error":
+               "Arena: The site owner has blocked access based on your browser's "
+               "signature. (HTTP 403, .../cloudflare-1xxx-errors/error-1010/)"}
+        self.assertTrue(M.is_client_block(row))
+        self.assertIn("client blocked", M._failure_class(row))
+        self.assertNotEqual(M._failure_class(row), "auth (403)")
+        # A genuine 403 without the fingerprint marker stays auth.
+        self.assertFalse(M.is_client_block({"status": 403, "error": "invalid key"}))
+        self.assertEqual(M._failure_class({"status": 403, "error": "invalid key"}),
+                         "auth (403)")
+        self.assertFalse(M.is_client_block({"status": 200, "error": "browser's signature"}))
+
 
 class ReportUnitsTest(unittest.TestCase):
     """The report header is in models; its failure counts must be too.

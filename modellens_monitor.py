@@ -258,6 +258,12 @@ def derive_states(rows: list[dict], endpoint: str) -> dict:
     for row in rows:
         if row.get("endpoint") != endpoint:
             continue
+        # A Cloudflare 1010 "browser's signature" rejection is about *our*
+        # probe client, not the model. It must not overwrite a good state with
+        # "down" or freeze a never-probed model for --structural-interval;
+        # leave the previous state (or unknown) alone and try again next pass.
+        if ml.is_client_block(row):
+            continue
         model = row.get("model")
         if not isinstance(model, str) or not model:
             continue

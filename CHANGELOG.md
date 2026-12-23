@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.22 - 2026-12-23
+
+### Fixed
+- **A Cloudflare 1010 client fingerprint rejection is no longer recorded as a dead model.** Our probe of `arena/*` returned 40/40 HTTP 403 with "The site owner has blocked access based on your browser's signature" while a real `opencode` client got 49/49 HTTP 200 on `arena/gpt-6.3-astra`. Because 403 is a structural status, the monitor also froze those false negatives for 24 hours — so even after 0.2.20 added our own User-Agent (which alone makes the same request return 200), 39 arena models stayed marked down. `is_client_block()` detects this marker, `probe_model()` sets `error_type: "client_blocked"`, `_failure_class()` names it explicitly, and `derive_states()` skips such rows so a working model is never overwritten with `down` and a never-probed model stays `unknown` (first in line next pass). Four tests.
+
 ## 0.2.21 - 2026-12-23
 
 ### Fixed

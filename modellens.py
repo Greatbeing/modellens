@@ -46,7 +46,7 @@ from statistics import median
 
 PROTOCOL_VERSION = "2024-11-05"
 SERVER_NAME = "modellens"
-SERVER_VERSION = "0.2.21"
+SERVER_VERSION = "0.2.22"
 
 # Every request ModelLens makes carries this. Magpie derives its usage-log
 # `agent` field from the User-Agent (or, with none, from the executable name),
@@ -60,6 +60,27 @@ CLIENT_USER_AGENT = f"modellens/{SERVER_VERSION}"
 PROBE_PROMPT = "Reply with exactly: OK"
 PROBE_MAX_TOKENS = 512
 PROBE_TIMEOUT = 90
+
+# A gateway backed by Cloudflare can reject the *probe client* with HTTP 403
+# "The site owner has blocked access based on your browser's signature"
+# (Cloudflare Error 1010). That is a TLS/HTTP fingerprint judgement on the
+# caller, not an auth or permission problem with the model: the very same
+# request succeeds with a normal User-Agent and from real clients. Recorded
+# as a model failure it falsely marks the whole provider dead and, because
+# 403 is structural, hides it for 24 hours.
+CLIENT_BLOCK_MARKERS = (
+    "browser's signature",
+    "browser's tls signature",
+    "error 1010",
+)
+
+
+def is_client_block(row: dict) -> bool:
+    """True when the gateway rejected our probe client, not the model."""
+    if int(row.get("status") or 0) != 403:
+        return False
+    text = str(row.get("error") or "").lower()
+    return any(marker in text for marker in CLIENT_BLOCK_MARKERS)
 # A per-read socket timeout is not a deadline: a gateway that sends an SSE
 # keep-alive every 30s resets it forever, and the audit hangs mid-catalog
 # (observed on a real 359-model run, stuck 18+ minutes on one model). This caps
@@ -681,6 +702,8 @@ def probe_model(ep: Endpoint, model: str, check_stream: bool = True) -> dict:
         text, etype = _failure_message(status, body, reason)
         out["error"] = text
         out["error_type"] = etype
+        if is_client_block(out):
+            out["error_type"] = "client_blocked"
         if status in (400, 404, 422):
             named = _type_from_error(text)
             if named in NON_CHAT_TYPES:
@@ -1582,6 +1605,8 @@ def _pct(values: list[float], q: float) -> float | None:
 
 
 def _failure_class(row: dict) -> str:
+    if is_client_block(row):
+        return "client blocked (403, probe client rejected — not a model fault)"
     status = row.get("status")
     if status == 404:
         return "not found (404)"
