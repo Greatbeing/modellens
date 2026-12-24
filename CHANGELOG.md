@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.11.2 - 2026-12-24
+
+### Added (tests only — no behaviour change)
+- `tests/test_analyze_render.py`: a rich synthetic dataset exercises the
+  render branches never covered before — speed evidence, TTFT by prompt size,
+  providers by speed, provider consistency, routing regret, forecast signals
+  and catalogue coverage.
+- `tests/test_cli_dispatch.py`: top-level `modellens.py checkup|magpie|analyze
+  --state|doctor|verify` dispatch via subprocess.
+- `tests/test_usage_diff.py`: diff added / gone / state change / metric-only
+  change.
+- `modellens_analyze.py` coverage 74 % → 79 %; total 89 % → 90 %. 539 tests pass.
+
 ## 0.11.1 - 2026-12-24
 
 ### Fixed
