@@ -30,6 +30,6 @@ tools/
 status.json
 status.md
 
-.coverage
+.coverage*
 .ruff_cache/
 
