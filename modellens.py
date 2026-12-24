@@ -46,7 +46,7 @@ from statistics import median
 
 PROTOCOL_VERSION = "2024-11-05"
 SERVER_NAME = "modellens"
-SERVER_VERSION = "0.9.0"
+SERVER_VERSION = "0.9.1"
 
 # Every request ModelLens makes carries this. Magpie derives its usage-log
 # `agent` field from the User-Agent (or, with none, from the executable name),
@@ -2587,6 +2587,14 @@ def main() -> int:
             print("checkup requires the full package or source checkout.", file=sys.stderr)
             return 2
         return checkup_main(sys.argv[2:])
+    if len(sys.argv) > 1 and sys.argv[1] == "magpie":
+        # Simplified adapter for Magpie users: zero config, reads Magpie's own usage.jsonl.
+        try:
+            from modellens_analyze import magpie_main
+        except ModuleNotFoundError:
+            print("magpie adapter requires the full package or source checkout.", file=sys.stderr)
+            return 2
+        return magpie_main(sys.argv[2:])
     if len(sys.argv) > 1 and sys.argv[1] in ("doctor", "demo", "diff", "explain"):
         try:
             from modellens_checks import offline_main

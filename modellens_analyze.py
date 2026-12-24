@@ -1263,6 +1263,90 @@ def checkup_main(argv=None) -> int:
     return 0
 
 
+
+def magpie_main(argv=None) -> int:
+    """Simplified adapter for Magpie users: zero config, zero tokens.
+
+    Magpie already routes, enforces quotas and writes its own
+    ~/.config/magpie/usage.jsonl. This adds the usage-first evidence layer on
+    top of that file — state, success rate with Wilson lower bound, TTFT,
+    freshness, sample size, picks. No config, no endpoint, no probe.
+    ``--full`` adds attribution / waste / demand (same as ``modellens checkup``).
+    """
+    ap = argparse.ArgumentParser(
+        prog="modellens magpie",
+        description="Simplified Magpie adapter: usage-first checkup of Magpie's own "
+                    "usage.jsonl — zero config, zero tokens.")
+    ap.add_argument("path", nargs="?", default=None,
+                    help="Magpie usage.jsonl (default ~/.config/magpie/usage.jsonl)")
+    ap.add_argument("--full", action="store_true",
+                    help="also attribution / waste / demand (same as modellens checkup)")
+    ap.add_argument("--window-hours", type=float, default=WINDOW_HOURS)
+    ap.add_argument("--fresh-hours", type=float, default=FRESH_HOURS)
+    ap.add_argument("--min-evidence", type=int, default=MIN_EVIDENCE)
+    ap.add_argument("--top", type=int, default=15)
+    ap.add_argument("--json", action="store_true")
+    ap.add_argument("--out")
+    ap.add_argument("--save", help="write the state snapshot (modellens/usage@1) JSON here")
+    ap.add_argument("--compare", help="previous snapshot: show what changed")
+    args = ap.parse_args(argv)
+
+    path = (args.path or os.environ.get("MAGPIE_USAGE_LOG")
+            or os.path.expanduser("~/.config/magpie/usage.jsonl"))
+    if args.full:
+        extra = [path, "--format", "magpie",
+                 "--window-hours", str(args.window_hours),
+                 "--fresh-hours", str(args.fresh_hours),
+                 "--min-evidence", str(args.min_evidence),
+                 "--top", str(args.top)]
+        if args.json:
+            extra.append("--json")
+        if args.out:
+            extra += ["--out", args.out]
+        if args.save:
+            extra += ["--save", args.save]
+        if args.compare:
+            extra += ["--compare", args.compare]
+        return checkup_main(extra)
+
+    if not os.path.exists(path):
+        print(f"modellens magpie: no Magpie usage log at {path}", file=sys.stderr)
+        return 2
+    rows, bad = load_evidence(path, "magpie")
+    state = summarize(rows, now=time.time(), window_hours=args.window_hours,
+                      fresh_hours=args.fresh_hours, min_evidence=args.min_evidence,
+                      top=args.top)
+    lines = []
+    if args.compare:
+        try:
+            with open(args.compare, encoding="utf-8") as fh:
+                old = json.load(fh)
+        except (OSError, ValueError) as exc:
+            print(f"modellens magpie: cannot read --compare {args.compare}: {exc}", file=sys.stderr)
+            return 2
+        lines, payload = diff_usage_reports(old, state)
+        state["compare"] = {"against": args.compare, "lines": lines, **payload}
+    if args.save:
+        with open(args.save, "w", encoding="utf-8") as fh:
+            json.dump(state, fh, ensure_ascii=False, indent=2)
+            fh.write("\n")
+        print(f"modellens magpie: wrote {args.save}", file=sys.stderr)
+    if args.json:
+        text = json.dumps(state, ensure_ascii=False, indent=2)
+    else:
+        text = render_state_markdown(state)
+        if lines:
+            text += "\n---\n\n## Since the previous snapshot\n\n" + "\n".join(lines) + "\n"
+        text += "\nFull attribution / waste / demand: `modellens magpie --full`\n"
+    if args.out:
+        with open(args.out, "w", encoding="utf-8") as fh:
+            fh.write(text + "\n")
+        print(f"modellens magpie: wrote {args.out}", file=sys.stderr)
+    else:
+        print(text)
+    return 0
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(
         description="ModelLens analyze: mine a gateway usage log (Magpie usage.jsonl) "

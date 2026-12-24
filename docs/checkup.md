@@ -13,6 +13,10 @@ modellens checkup <log> --compare before.json  # what changed
 modellens checkup <log> --json --out report.json
 ```
 
+**Magpie users:** `modellens magpie` is the simplified entry — it defaults to
+`~/.config/magpie/usage.jsonl`, prints the state only, and `--full` gives this
+whole checkup.
+
 ## What you get
 
 1. **state** — six states (unknown / stale / low_evidence / failing / degraded /

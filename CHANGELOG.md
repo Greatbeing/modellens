@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.9.1 - 2026-12-24
+
+### Added
+- **Simplified adapter for Magpie users: `modellens magpie`.** Zero config,
+  zero tokens: reads Magpie's own `~/.config/magpie/usage.jsonl` (or
+  `$MAGPIE_USAGE_LOG`) and prints the usage-first state (six states, Wilson LB,
+  TTFT, freshness, sample size, picks). `--full` adds attribution / waste /
+  demand; `--save` / `--compare` for before/after; `--json` / `--out`.
+- Magpie integration README: new "0. Simplified adapter" section; the merged
+  community plugin wording (PR #2574 / #2635) fixed.
+- 2 new tests → 521 tests pass.
+
 ## 0.9.0 - 2026-12-24
 
 ### Added

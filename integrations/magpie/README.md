@@ -6,6 +6,24 @@ more from ModelLens than the generic `/v1/models` flow: **Magpie's own request
 log is already a free liveness probe**, and its community plugin store gives
 your agents an on-demand probe plus a zero-token status lookup.
 
+## 0. Simplified adapter — `modellens magpie`
+
+Magpie users get a zero-config entry. It reads Magpie's own
+`~/.config/magpie/usage.jsonl` (or `$MAGPIE_USAGE_LOG`), sends nothing, needs no
+config file and no endpoint: it prints the usage-first state — six states,
+success rate with its Wilson lower bound, TTFT, freshness, sample size, picks.
+
+```bash
+modellens magpie                 # 24h state from Magpie's usage.jsonl, zero tokens
+modellens magpie --full          # + failure attribution / waste / demand (same as checkup)
+modellens magpie --save before.json
+modellens magpie --compare before.json
+modellens magpie --json
+```
+
+This is the Magpie-shaped subset of the full toolkit: Magpie already routes,
+enforces quotas and fails over; what it lacks is this evidence layer.
+
 ## 1. Continuous monitoring — `modellens-monitor`
 
 Point ModelLens at Magpie's local OpenAI-compatible endpoint and give it
@@ -62,10 +80,10 @@ exposes:
 ```bash
 magpie plugin add @magpie-community/tools-modellens
 magpie plugin options modellens '{"allow_probing": true, "status_file": "~/.config/magpie/modellens/status.json"}'
-magpie plugin    # lists modellens_probe (and, with v0.2.0, modellens_status)
+magpie plugin    # lists modellens_probe and modellens_status
 ```
 
-- **`modellens_status`** (the v0.2.0 update, proposed in
+- **`modellens_status`** (merged in
   [magpie-community/plugins#2635](https://github.com/magpie-community/plugins/pull/2635))
   reads the `status.json` the monitor above writes — no network, no tokens,
   works while `allow_probing` is off. It returns the gateway summary and named
@@ -83,8 +101,8 @@ from the host-injected `MAGPIE_ADDR` / `MAGPIE_KEY`; the probe accepts no
 destination or credential arguments. The package README has the full contract:
 [Magpie plugin README](https://github.com/magpie-community/plugins/blob/main/packages/modellens/README.md).
 
-> `modellens_status` is in review in the community repo as of 2026-12-16. The
-> 0.1.0 package already in the store offers `modellens_probe`.
+> Both tools are merged in the community repo (PR #2574, #2635, 2026-12-16);
+> the package is `@magpie-community/tools-modellens` 0.2.0.
 
 ## 3. Direct ModelLens MCP server (optional)
 
