@@ -22,7 +22,7 @@
   ],
   "license": "MIT",
   "main": "./index.mjs",
-  "name": "modellens",
+  "name": "@greatbeing/modellens",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/Greatbeing/modellens.git"
