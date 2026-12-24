@@ -185,7 +185,7 @@ monitor keep the states real traffic already paid for instead of calling those
 models `unknown` and probing them again.
 
 Magpie's community tools plugin reads this file for its zero-token
-`modellens_status` tool (v0.2.0 in review, 2026-12-16). Setup:
+`modellens_status` tool (v0.2.0 merged into the Magpie plugins repo 2026-12-16, PR #2635). Setup:
 [integrations/magpie](../integrations/magpie/README.md).
 
 ## systemd

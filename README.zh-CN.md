@@ -49,7 +49,7 @@ ModelLens 测量列表仅仅宣称的东西。八项能力，共用一份历史�
 - **真实流量只有在不是我们自己探测的时候才算证据。** 在一份本地 Magpie 日志里排除 ModelLens 自己的探测行（`agent: Python-urllib`）后，24 小时内只有 **5/359 个模型（1.4%）** 有真实客户端流量。我们此前报告的 72.4% 把自身探测也算了进去，现已撤回；详见 [benchmarks](benchmarks/README.md#2-your-own-traffic-is-a-free-probe)。
 - 两台线上云机的 monitor 从约 **12,000 → 1,600 次请求/天**（自适应间隔 + 结构性失败退避 + 4 小时节奏，未计入任何被动流量）。
 
-**正在用 Magpie？** monitor 可以直接把 Magpie 的请求日志当作免费存活证据；[Magpie 社区插件](https://github.com/magpie-community/plugins/tree/main/packages/modellens) 已经给 Agent 提供 `modellens_probe`，`modellens_status`（零 token 缓存状态）正在 PR #2635 审核中。[Magpie 接入指南 →](integrations/magpie/)
+**正在用 Magpie？** monitor 可以直接把 Magpie 的请求日志当作免费存活证据；[Magpie 社区插件](https://github.com/magpie-community/plugins/tree/main/packages/modellens) 已经给 Agent 提供 `modellens_probe`，`modellens_status`（零 token 缓存状态）已在 2026-12-16 合并进 Magpie 插件仓库（PR #2574 / #2635）。[Magpie 接入指南 →](integrations/magpie/)
 
 ## 60 秒上手
 

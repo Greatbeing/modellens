@@ -83,8 +83,8 @@ with [benchmarks/reproduce.py](https://github.com/Greatbeing/modellens/blob/main
 
 **Running Magpie?** The monitor can read Magpie's request log as free liveness
 evidence, and the [Magpie community plugin](https://github.com/magpie-community/plugins/tree/main/packages/modellens)
-already gives your agents `modellens_probe` — with `modellens_status` (zero-token
-cached state) open for review in PR #2635.
+gives your agents `modellens_probe` and `modellens_status` (zero-token cached
+state) — merged into the Magpie plugins repo on 2026-12-16 (PR #2574, #2635).
 [Magpie setup guide →](https://github.com/Greatbeing/modellens/tree/main/integrations/magpie/)
 
 ## Start with evidence you already paid for

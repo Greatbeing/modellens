@@ -56,13 +56,31 @@ gateway, asks for no probe budget, and puts explicit definitions on the table.
 
 ## Who it is for
 
-- operators of an OpenAI-compatible gateway routing across many providers and
-  models (LiteLLM, New API, Magpie, a home-grown router) who want to know which
-  models are usable now without burning tokens to find out;
-- agents that need to choose a model: the MCP server returns state, evidence
-  and a reason, with sample size attached;
-- people who need to audit a gateway they do not control: the usage log (or a
-  budgeted admission probe) is the only way in.
+**The main audience: operators of an aggregation gateway (one-api / New API /
+LiteLLM / a home-grown router) who do not run Magpie and mainly use free
+models.**
+
+- they have hundreds of free models listed; many are dead, out of quota, or
+  rate limited — the list is a claim, not evidence;
+- their gateway's own channel test costs tokens, or is per-channel rather than
+  per-model (New API #3298, #7040; LiteLLM #49089, #57377);
+- free quotas are the binding constraint: a probe burns the very quota you are
+  trying to protect, which is why usage-first evidence (zero tokens) is the
+  default;
+- they do not have Magpie's routing / health / usage UI, so the standalone
+  full suite — probe/audit, ranking, recommend, monitor, proxy, analyze — is
+  what they use.
+
+Not the main audience: **Magpie users**. Magpie already routes and
+health-checks; for them the right shape is the Magpie-side adapter
+(`modellens_probe` + `modellens_status`, merged into
+magpie-community/plugins in PR #2574 / #2635, 2026-12-16) — see
+[integrations/magpie](../integrations/magpie/README.md).
+
+Also served: agents that need to pick a model (the MCP server returns state,
+evidence and a reason with the sample size attached); and anyone who has to
+audit a gateway they do not control (the usage log, or a budgeted admission
+probe, is the only way in).
 
 ## Proof points (our own data, 2026-12-24)
 
@@ -92,3 +110,32 @@ gateway, asks for no probe budget, and puts explicit definitions on the table.
 - no second gateway;
 - no claim in the README that is not reproducible with
   [benchmarks/reproduce.py](../benchmarks/reproduce.py).
+
+## Direction: learn from Magpie, then surpass it
+
+Magpie is the best reference for what an operator actually needs from a
+gateway: routing groups, provider accounts and quotas, failover driven by real
+requests, a usage log, a UI. Borrow those ideas:
+
+- **quota-aware**: rate limit, quota and account failures get their own
+  responsibility layer and action — never "the model is down";
+- **group-level evidence**: `routing regret` reads what the client asked for
+  (`req`) versus what actually served it;
+- **the usage log is the source of truth** — Magpie's `usage.jsonl` is where
+  ModelLens' zero-token evidence started.
+
+ModelLens can surpass a gateway dashboard on the thing a gateway UI does not
+do: measurement standards. Explicit definitions — attempt, success rate with
+its Wilson lower bound, TTFT, freshness, sample size, six states — plus
+failure attribution by owner, the waste bill, the demand map, routing regret,
+reproducible public snapshots, and a gateway-neutral CLI + MCP surface that
+works on any OpenAI-compatible gateway (one-api / New API / LiteLLM /
+home-grown), not only the one it ships with.
+
+The target to be judged against: an operator of an aggregation gateway
+without Magpie, mostly on free models, gets a better answer from ModelLens
+than they could get from a gateway UI alone.
+
+For Magpie users the right shape is the merged adapter in
+magpie-community/plugins (`modellens_probe` + `modellens_status`), not a
+second copy of Magpie inside this repo.
