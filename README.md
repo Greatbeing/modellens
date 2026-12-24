@@ -126,6 +126,12 @@ Real traffic only; five definitions with explicit rules:
 modellens analyze ~/.config/magpie/usage.jsonl --state
 ```
 
+**One command for the whole pipeline: `modellens checkup <log>`** — state + failure
+attribution + picks; `--save snap.json`, change a route, then
+`--compare snap.json` to see what moved. It auto-detects Magpie `usage.jsonl`,
+**New API / one-api SQLite** and **LiteLLM SQLite**. See
+[docs/checkup.md](docs/checkup.md).
+
 **Published example (2026-12-24):** [audits/usage-2026-12-24.md](audits/usage-2026-12-24.md) —
 24 h of one local Magpie gateway's real traffic: 12 models with attempts, 1,727 attempts,
 92.8 % success, states healthy 4 / degraded 4 / low_evidence 3 / unknown 1. Machine-readable:

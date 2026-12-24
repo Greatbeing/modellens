@@ -46,7 +46,7 @@ from statistics import median
 
 PROTOCOL_VERSION = "2024-11-05"
 SERVER_NAME = "modellens"
-SERVER_VERSION = "0.8.3"
+SERVER_VERSION = "0.9.0"
 
 # Every request ModelLens makes carries this. Magpie derives its usage-log
 # `agent` field from the User-Agent (or, with none, from the executable name),
@@ -2579,6 +2579,14 @@ def main() -> int:
             print("Analyze requires the full package or source checkout.", file=sys.stderr)
             return 2
         return analyze_main(sys.argv[2:])
+    if len(sys.argv) > 1 and sys.argv[1] == "checkup":
+        # The usage-first pipeline: log -> state -> attribution -> picks -> compare.
+        try:
+            from modellens_analyze import checkup_main
+        except ModuleNotFoundError:
+            print("checkup requires the full package or source checkout.", file=sys.stderr)
+            return 2
+        return checkup_main(sys.argv[2:])
     if len(sys.argv) > 1 and sys.argv[1] in ("doctor", "demo", "diff", "explain"):
         try:
             from modellens_checks import offline_main

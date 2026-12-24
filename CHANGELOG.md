@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.9.0 - 2026-12-24
+
+### Added
+- **`modellens checkup <log>` — the usage-first pipeline in one command.** State
+  (six states, Wilson LB, TTFT, freshness, sample size, picks) + attribution +
+  analysis over the same window; `--save snapshot.json` then `--compare
+  snapshot.json` after a routing change shows state changes and metric deltas
+  (`diff_usage_reports`). `modellens/usage-report@1`.
+- **Log adapters: New API / one-api SQLite and LiteLLM SQLite**, auto-detected
+  (`--format auto|magpie|newapi|litellm`) in `analyze`, `analyze --state` and
+  `checkup`. Columns copied from the real source structs:
+  - New API / one-api `logs` + `channels`: type 2 = consume, New API type 5 =
+    error log; `channel_id` → channel name as provider; `use_time` seconds
+    (new-api) / `elapsed_time` ms (one-api); prompt/completion tokens; cache
+    tokens from `other` JSON when present.
+  - LiteLLM `LiteLLM_SpendLogs` (successes, startTime/endTime → ms) +
+    `LiteLLM_ErrorLogs` (failures with status_code).
+  Unknown schemas raise a clear error. `--format` added to `analyze`.
+- `tests/test_adapters.py`: fixtures built from the real schemas (New API,
+  one-api elapsed_time, LiteLLM SpendLogs+ErrorLogs, checkup + compare).
+- 519 tests pass.
+
 ## 0.8.3 - 2026-12-24
 
 ### Added

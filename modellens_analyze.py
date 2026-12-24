@@ -702,6 +702,247 @@ def load_rows(path):
 
 
 
+# ---------------------------------------------------------------------------
+# Usage-log adapters — the same evidence from the log a gateway already has.
+#
+#   magpie   usage.jsonl                      (already supported by load_rows)
+#   newapi   New API / one-api SQLite `logs`  (columns from model/log.go)
+#   litellm  LiteLLM SQLite: LiteLLM_SpendLogs + LiteLLM_ErrorLogs
+#            (litellm/models/spend_logs.py)
+#
+# Read-only: sqlite3 only runs SELECTs. Column names are introspected, not
+# assumed: an unknown schema raises a clear error instead of silently making
+# everything "unknown".
+# ---------------------------------------------------------------------------
+
+def _sqlite_tables(path):
+    import sqlite3
+    con = sqlite3.connect(path)
+    try:
+        return {r[0] for r in con.execute(
+            "SELECT name FROM sqlite_master WHERE type IN ('table','view')")}
+    finally:
+        con.close()
+
+
+def detect_format(path: str) -> str:
+    """'jsonl' (Magpie usage.jsonl), 'newapi', 'litellm' or 'unknown'."""
+    try:
+        with open(path, "rb") as fh:
+            head = fh.read(16)
+    except OSError:
+        return "jsonl"
+    if head.startswith(b"SQLite format 3\x00"):
+        try:
+            tables = _sqlite_tables(path)
+        except Exception:
+            return "unknown"
+        if "LiteLLM_SpendLogs" in tables or "LiteLLM_ErrorLogs" in tables:
+            return "litellm"
+        if "logs" in tables:
+            return "newapi"
+        return "unknown"
+    return "jsonl"
+
+
+def _low(r):
+    return {str(k).lower(): v for k, v in dict(r).items()}
+
+
+def load_newapi(path):
+    """New API / one-api SQLite logs -> normalized rows.
+
+    New API: type 2 = consume (success), type 5 = error log.
+    one-api: only consumption rows exist (type 2); success rate then has no
+    failure side — the report says so via a `caveats` note.
+    """
+    import sqlite3
+    con = sqlite3.connect(path)
+    con.row_factory = sqlite3.Row
+    try:
+        tables = {r[0] for r in con.execute(
+            "SELECT name FROM sqlite_master WHERE type='table'")}
+        if "logs" not in tables:
+            raise ValueError("no `logs` table in this SQLite file (not New API / one-api)")
+        cols = {str(r[1]).lower() for r in con.execute("PRAGMA table_info(logs)")}
+        if "model_name" not in cols:
+            raise ValueError("`logs` has no model_name column — not a New API / one-api log")
+        channel_names = {}
+        if "channels" in tables:
+            ccols = {str(r[1]).lower() for r in con.execute("PRAGMA table_info(channels)")}
+            if "id" in ccols and "name" in ccols:
+                for rr in con.execute("SELECT id, name FROM channels"):
+                    channel_names[rr[0]] = rr[1]
+        rows, bad = [], 0
+        for rr in con.execute("SELECT * FROM logs"):
+            d = _low(rr)
+            t = d.get("type")
+            if t not in (2, 5):
+                continue                      # topups / management / logins, not model attempts
+            model = str(d.get("model_name") or "").strip()
+            if not model:
+                bad += 1
+                continue
+            cid = d.get("channel_id", d.get("channel"))
+            prov = str(d.get("channel_name") or "").strip() or str(channel_names.get(cid) or "").strip()
+            if not prov:
+                prov = f"channel-{cid}" if cid not in (None, 0, "") else "(unknown)"
+            obj = {"t": d.get("created_at"), "provider": prov, "model": model,
+                   "prompt_tokens": d.get("prompt_tokens"),
+                   "completion_tokens": d.get("completion_tokens")}
+            ms = d.get("elapsed_time")
+            if ms is None:
+                ut = d.get("use_time")
+                ms = float(ut) * 1000.0 if isinstance(ut, (int, float)) else None
+            if isinstance(ms, (int, float)) and ms:
+                obj["ms"] = ms
+            if t == 2:
+                obj["status"] = 200
+            else:
+                # New API error log: status code is not a column; let classify()
+                # read whatever the content says (quota/timeout/... -> unknown).
+                obj["err"] = str(d.get("content") or "error log")[:200]
+            other = d.get("other")
+            if isinstance(other, str) and other.strip():
+                try:
+                    o = json.loads(other)
+                    if isinstance(o, dict):
+                        for k in ("cache_tokens", "cache_read", "cached_tokens"):
+                            if isinstance(o.get(k), (int, float)):
+                                obj["cache_read"] = o[k]
+                                break
+                except ValueError:
+                    pass
+            row = normalize(obj)
+            if row is None:
+                bad += 1
+            else:
+                rows.append(row)
+        return rows, bad
+    finally:
+        con.close()
+
+
+def load_litellm(path):
+    """LiteLLM SQLite: SpendLogs (successes) + ErrorLogs (failures) -> rows."""
+    import sqlite3
+    con = sqlite3.connect(path)
+    con.row_factory = sqlite3.Row
+    try:
+        tables = {r[0] for r in con.execute(
+            "SELECT name FROM sqlite_master WHERE type='table'")}
+        if not tables & {"LiteLLM_SpendLogs", "LiteLLM_ErrorLogs"}:
+            raise ValueError("no LiteLLM_SpendLogs / LiteLLM_ErrorLogs table in this SQLite file")
+        rows, bad = [], 0
+        if "LiteLLM_SpendLogs" in tables:
+            for rr in con.execute("SELECT * FROM LiteLLM_SpendLogs"):
+                d = _low(rr)
+                model = str(d.get("model") or "").strip()
+                if not model:
+                    bad += 1
+                    continue
+                prov = str(d.get("custom_llm_provider") or "").strip()
+                if not prov:
+                    prov = model.split("/", 1)[0] if "/" in model else "litellm"
+                t0 = _parse_ts(d.get("starttime") or d.get("start_time"))
+                t1 = _parse_ts(d.get("endtime") or d.get("end_time"))
+                obj = {"t": t0, "provider": prov, "model": model, "status": 200,
+                       "prompt_tokens": d.get("prompt_tokens"),
+                       "completion_tokens": d.get("completion_tokens")}
+                if t0 is not None and t1:
+                    obj["ms"] = max(0.0, (t1 - t0) * 1000.0)
+                row = normalize(obj)
+                if row is None:
+                    bad += 1
+                else:
+                    rows.append(row)
+        if "LiteLLM_ErrorLogs" in tables:
+            for rr in con.execute("SELECT * FROM LiteLLM_ErrorLogs"):
+                d = _low(rr)
+                model = str(d.get("litellm_model_name") or d.get("model_group") or "").strip()
+                if not model:
+                    bad += 1
+                    continue
+                prov = str(d.get("custom_llm_provider") or "").strip() or "litellm"
+                st = d.get("status_code")
+                try:
+                    status = int(st) if st not in (None, "") else None
+                except (TypeError, ValueError):
+                    status = None
+                obj = {"t": _parse_ts(d.get("starttime") or d.get("start_time")),
+                       "provider": prov, "model": model,
+                       "err": str(d.get("exception_type") or d.get("exception_string") or "error")[:200]}
+                if status is not None:
+                    obj["status"] = status
+                row = normalize(obj)
+                if row is None:
+                    bad += 1
+                else:
+                    rows.append(row)
+        return rows, bad
+    finally:
+        con.close()
+
+
+def load_evidence(path, fmt: str = "auto"):
+    """Load evidence rows from any supported source.
+
+    fmt='auto' detects Magpie usage.jsonl vs New API / one-api SQLite vs
+    LiteLLM SQLite. Returns (rows, bad). Read-only.
+    """
+    fmt = (fmt or "auto").lower()
+    if fmt == "auto":
+        fmt = detect_format(path)
+    if fmt in ("magpie", "jsonl", "usage"):
+        return load_rows(path)
+    if fmt in ("newapi", "new-api", "oneapi", "one-api"):
+        return load_newapi(path)
+    if fmt == "litellm":
+        return load_litellm(path)
+    raise ValueError(f"unknown usage-log format {fmt!r}; use auto|magpie|newapi|litellm")
+
+
+def diff_usage_reports(old, new):
+    """State changes + metric deltas between two usage reports/states.
+
+    Accepts a checkup report ({"state": {...}}), a state report
+    (modellens/usage@1) or a plain list of models. Returns (lines, payload).
+    """
+    def models_of(rep):
+        if isinstance(rep, dict) and "state" in rep and isinstance(rep["state"], dict):
+            rep = rep["state"]
+        if isinstance(rep, dict):
+            return {m["id"]: m for m in rep.get("models") or []}
+        return {m["id"]: m for m in (rep or [])}
+
+    om, nm = models_of(old), models_of(new)
+    lines = []
+    changed = []
+    for mid, m in nm.items():
+        o = om.get(mid)
+        if o is None:
+            lines.append(f"+ {mid}: {m['state']} (n={m['n']})")
+            continue
+        so, sn = o.get("state"), m.get("state")
+        if so != sn:
+            lines.append(f"~ {mid}: {so} -> {sn} "
+                         f"(success {o.get('success_rate')} -> {m.get('success_rate')}, "
+                         f"TTFT p50 {o.get('ttft_p50_ms')} -> {m.get('ttft_p50_ms')}, "
+                         f"n {o.get('n')} -> {m.get('n')})")
+            changed.append({"id": mid, "from": so, "to": sn})
+        elif (o.get("success_rate") != m.get("success_rate")
+              or o.get("ttft_p50_ms") != m.get("ttft_p50_ms")):
+            lines.append(f"  {mid}: {sn} (success {o.get('success_rate')} -> "
+                         f"{m.get('success_rate')}, TTFT p50 {o.get('ttft_p50_ms')} -> "
+                         f"{m.get('ttft_p50_ms')})")
+    for mid, o in om.items():
+        if mid not in nm:
+            lines.append(f"- {mid}: gone (was {o.get('state')}, n={o.get('n')})")
+    if not lines:
+        lines = ["no change"]
+    return lines, {"changed": changed, "old_models": len(om), "new_models": len(nm)}
+
+
 def is_attempt(row: dict) -> bool:
     """Does this observation count in the model's denominator?
 
@@ -934,6 +1175,94 @@ def synthetic_rows(seed=20261224, n=6000):
     return rows
 
 
+
+def checkup_main(argv=None) -> int:
+    """The pipeline: usage log -> state -> attribution -> picks -> re-check.
+
+    One command runs the checkup over a real-traffic log (Magpie usage.jsonl,
+    New API / one-api SQLite, LiteLLM SQLite). ``--save`` writes the
+    modellens/usage-report@1 snapshot; after a routing change run it again with
+    ``--compare snapshot.json`` to see what changed.
+    """
+    ap = argparse.ArgumentParser(
+        prog="modellens checkup",
+        description="Usage-first checkup pipeline: log -> state -> attribution -> "
+                    "picks -> compare. Zero tokens; no probe is sent.")
+    ap.add_argument("path", nargs="?", default=os.path.expanduser("~/.config/magpie/usage.jsonl"),
+                    help="usage log: Magpie usage.jsonl or New API/one-api/LiteLLM SQLite")
+    ap.add_argument("--format", default="auto", choices=["auto", "magpie", "newapi", "litellm"])
+    ap.add_argument("--catalog", help="file with one catalogue model id per line")
+    ap.add_argument("--window-hours", type=float, default=WINDOW_HOURS)
+    ap.add_argument("--fresh-hours", type=float, default=FRESH_HOURS)
+    ap.add_argument("--min-evidence", type=int, default=MIN_EVIDENCE)
+    ap.add_argument("--top", type=int, default=15)
+    ap.add_argument("--json", action="store_true")
+    ap.add_argument("--out", help="write the report to this file")
+    ap.add_argument("--save", help="write a modellens/usage-report@1 snapshot JSON here")
+    ap.add_argument("--compare", help="previous snapshot/report JSON: show state changes")
+    args = ap.parse_args(argv)
+
+    if not os.path.exists(args.path):
+        print(f"modellens checkup: no usage log at {args.path}", file=sys.stderr)
+        return 2
+    catalog = None
+    if args.catalog:
+        with open(args.catalog, encoding="utf-8") as fh:
+            catalog = [ln.strip() for ln in fh if ln.strip()]
+    try:
+        rows, bad = load_evidence(args.path, args.format)
+    except ValueError as exc:
+        print(f"modellens checkup: {exc}", file=sys.stderr)
+        return 2
+    now = time.time()
+    state = summarize(rows, now=now, window_hours=args.window_hours,
+                      fresh_hours=args.fresh_hours, min_evidence=args.min_evidence,
+                      top=args.top)
+    cutoff = now - args.window_hours * 3600.0
+    win = [r for r in rows if r.get("ts") is None or r["ts"] >= cutoff]
+    analysis = analyze(win, catalog=catalog, top=args.top)
+    fmt = detect_format(args.path)
+    report = {
+        "schema": "modellens/usage-report@1",
+        "generated_at": state["generated_at"],
+        "source": {"what": "usage log", "format": fmt,
+                   "window_hours": args.window_hours,
+                   "privacy": "aggregates only — no raw rows, prompts, keys or accounts"},
+        "state": state,
+        "analysis": analysis,
+    }
+    if bad:
+        report["unparseable_rows"] = bad
+    if args.save:
+        with open(args.save, "w", encoding="utf-8") as fh:
+            json.dump(report, fh, ensure_ascii=False, indent=2)
+            fh.write("\n")
+        print(f"modellens checkup: wrote {args.save}", file=sys.stderr)
+    lines = []
+    if args.compare:
+        try:
+            with open(args.compare, encoding="utf-8") as fh:
+                old = json.load(fh)
+        except (OSError, ValueError) as exc:
+            print(f"modellens checkup: cannot read --compare {args.compare}: {exc}", file=sys.stderr)
+            return 2
+        lines, payload = diff_usage_reports(old, report)
+        report["compare"] = {"against": args.compare, "lines": lines, **payload}
+    if args.json:
+        text = json.dumps(report, ensure_ascii=False, indent=2)
+    else:
+        text = render_state_markdown(state) + "\n---\n\n" + render_markdown(analysis)
+        if lines:
+            text += "\n---\n\n## Since the previous snapshot\n\n" + "\n".join(lines) + "\n"
+    if args.out:
+        with open(args.out, "w", encoding="utf-8") as fh:
+            fh.write(text + "\n")
+        print(f"modellens checkup: wrote {args.out}", file=sys.stderr)
+    else:
+        print(text)
+    return 0
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(
         description="ModelLens analyze: mine a gateway usage log (Magpie usage.jsonl) "
@@ -953,6 +1282,9 @@ def main(argv=None) -> int:
     ap.add_argument("--state", action="store_true",
                     help="usage-first state report: state, success rate with Wilson lower "
                          "bound, TTFT p50/p95, freshness, sample size — real traffic only")
+    ap.add_argument("--format", default="auto", choices=["auto", "magpie", "newapi", "litellm"],
+                    help="usage log format: auto (detect) | magpie usage.jsonl | "
+                         "newapi (New API / one-api SQLite) | litellm (LiteLLM SQLite)")
     ap.add_argument("--window-hours", type=float, default=WINDOW_HOURS,
                     help=f"state: observation window (default {WINDOW_HOURS:g}h)")
     ap.add_argument("--fresh-hours", type=float, default=FRESH_HOURS,
@@ -969,7 +1301,7 @@ def main(argv=None) -> int:
             if not os.path.exists(args.path):
                 print(f"modellens analyze: no usage log at {args.path}", file=sys.stderr)
                 return 2
-            rows, bad = load_rows(args.path)
+            rows, bad = load_evidence(args.path, args.format)
             if args.since_hours:
                 cutoff = time.time() - args.since_hours * 3600
                 rows = [r for r in rows if r["ts"] is None or r["ts"] >= cutoff]
@@ -1009,7 +1341,7 @@ def main(argv=None) -> int:
                   "or run `modellens analyze --demo` to see the report shape "
                   "on synthetic data.", file=sys.stderr)
             return 2
-        rows, bad = load_rows(args.path)
+        rows, bad = load_evidence(args.path, args.format)
         if args.since_hours:
             cutoff = time.time() - args.since_hours * 3600
             rows = [r for r in rows if r["ts"] is None or r["ts"] >= cutoff]
