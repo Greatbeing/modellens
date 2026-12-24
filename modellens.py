@@ -46,7 +46,7 @@ from statistics import median
 
 PROTOCOL_VERSION = "2024-11-05"
 SERVER_NAME = "modellens"
-SERVER_VERSION = "0.10.0"
+SERVER_VERSION = "0.11.0"
 
 # Every request ModelLens makes carries this. Magpie derives its usage-log
 # `agent` field from the User-Agent (or, with none, from the executable name),
@@ -451,6 +451,17 @@ def discover_models_detailed(ep: Endpoint, timeout: float = 20) -> list[dict]:
 
 def discover_models(ep: Endpoint) -> list[str]:
     return [d["id"] for d in discover_models_detailed(ep)]
+
+
+def _discover_with_pricing(ep):
+    """Return (model ids, pricing by id). Best effort: plain discovery fallback."""
+    try:
+        detailed = discover_models_detailed(ep)
+    except Exception:
+        detailed = None
+    if detailed:
+        return [d["id"] for d in detailed], {d["id"]: d.get("pricing") for d in detailed}
+    return discover_models(ep), {}
 
 
 # --------------------------------------------------------------------------
@@ -1642,7 +1653,70 @@ class BudgetError(ValueError):
     pass
 
 
-def request_plan(args, count, passes, stream, tools):
+# Rough prompt-side token allowance per probe check (the output caps below are
+# the exact requested caps). Used only for the USD estimate; it is a bound, not
+# a bill.
+COST_PROMPT_TOKENS = {"chat": 8, "stream": 8, "tools": 200, "json": 16}
+
+
+def _spend_file():
+    return os.environ.get("MODELLENS_SPEND_FILE") or os.path.join(
+        os.path.expanduser("~"), ".config", "modellens", "spend.json")
+
+
+def _spent_today():
+    try:
+        with open(_spend_file(), encoding="utf-8") as fh:
+            data = json.load(fh)
+    except (OSError, ValueError):
+        return 0.0
+    if data.get("date") != time.strftime("%Y-%m-%d"):
+        return 0.0
+    try:
+        return max(0.0, float(data.get("spent_usd") or 0.0))
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def record_spend(amount):
+    """Add today's estimated probe spend to the local ledger (MODELLENS_SPEND_FILE)."""
+    if not amount or amount <= 0:
+        return
+    path = _spend_file()
+    day = time.strftime("%Y-%m-%d")
+    try:
+        with open(path, encoding="utf-8") as fh:
+            data = json.load(fh)
+    except (OSError, ValueError):
+        data = {}
+    spent = float(data.get("spent_usd") or 0.0) if data.get("date") == day else 0.0
+    folder = os.path.dirname(path)
+    if folder:
+        os.makedirs(folder, exist_ok=True)
+    with open(path, "w", encoding="utf-8") as fh:
+        json.dump({"date": day, "spent_usd": round(spent + amount, 6)}, fh)
+
+
+def _estimate_cost(prices, passes, stream, tools, check_json):
+    """USD upper-bound estimate from advertised pricing; None if any price is unknown."""
+    if not prices:
+        return None
+    total = 0.0
+    for p in prices:
+        if not p or p.get("input") is None or p.get("output") is None:
+            return None
+        i, o = float(p["input"]), float(p["output"])
+        total += COST_PROMPT_TOKENS["chat"] * i + PROBE_MAX_TOKENS * o
+        if stream:
+            total += COST_PROMPT_TOKENS["stream"] * i + STREAM_PROBE_MAX_TOKENS * o
+        if tools:
+            total += COST_PROMPT_TOKENS["tools"] * i + TOOLS_PROBE_MAX_TOKENS * o
+        if check_json:
+            total += COST_PROMPT_TOKENS["json"] * i + JSON_PROBE_MAX_TOKENS * o
+    return total * passes / 1_000_000.0
+
+
+def request_plan(args, count, passes, stream, tools, prices=None):
     """Reserve complete passes before starting any worker, even on timeout."""
     attempts = count * passes
     checks = {"chat": PROBE_MAX_TOKENS,
@@ -1652,6 +1726,7 @@ def request_plan(args, count, passes, stream, tools):
     requests = {k: attempts if v else 0 for k, v in checks.items()}
     totals = {"max_requests": sum(requests.values()),
               "max_output_tokens": attempts * sum(checks.values())}
+    cost = _estimate_cost(prices, passes, stream, tools, _parse_bool(args.get("check_json")))
     limits = {}
     for key in totals:
         if key in args:
@@ -1659,10 +1734,37 @@ def request_plan(args, count, passes, stream, tools):
             if type(value) not in (str, int) or not str(value).isascii() or not str(value).isdigit():
                 raise BudgetError(f"{key} must be a non-negative integer")
             limits[key] = int(value)
-    exceeded = [k for k in limits if totals[k] > limits[k]]
-    return {"schema": "modellens/plan@1", "models": count, "passes": passes,
+    for key in ("max_cost", "daily_budget"):
+        if key in args and args[key] is not None:
+            try:
+                value = float(args[key])
+            except (TypeError, ValueError):
+                raise BudgetError(f"{key} must be a non-negative number (USD)")
+            if not math.isfinite(value) or value < 0:
+                raise BudgetError(f"{key} must be a non-negative number (USD)")
+            limits[key] = value
+    daily = None
+    if "daily_budget" in limits:
+        spent = _spent_today()
+        daily = {"limit": limits["daily_budget"], "spent_today": round(spent, 6),
+                 "remaining": round(limits["daily_budget"] - spent, 6)}
+    exceeded = []
+    for key in limits:
+        if key == "max_cost":
+            if cost is None or cost > limits[key]:
+                exceeded.append(key)
+        elif key == "daily_budget":
+            if cost is None or cost > daily["remaining"]:
+                exceeded.append(key)
+        elif totals[key] > limits[key]:
+            exceeded.append(key)
+    plan = {"schema": "modellens/plan@1", "models": count, "passes": passes,
             "calls": requests, **totals, "limits": limits, "exceeded": exceeded,
-            "cost_usd": None, "allowed": not exceeded}
+            "cost_usd": round(cost, 6) if cost is not None else None,
+            "cost_known": cost is not None, "allowed": not exceeded}
+    if daily is not None:
+        plan["daily_budget"] = daily
+    return plan
 
 
 def plan_or_stop(args, plan):
@@ -1671,8 +1773,18 @@ def plan_or_stop(args, plan):
     if _parse_bool(args.get("plan")):
         return json.dumps(plan, indent=2)
     if not plan["allowed"]:
-        raise BudgetError("No completions sent. Budget exceeded: " + ", ".join(
-            f"{k} needs {plan[k]}, limit {plan['limits'][k]}" for k in plan["exceeded"]))
+        parts = []
+        for k in plan["exceeded"]:
+            if k in ("max_cost", "daily_budget") and plan.get("cost_usd") is None:
+                parts.append(f"{k}: price unknown (limit {plan['limits'][k]})")
+            elif k == "daily_budget":
+                parts.append(f"daily_budget needs {plan['cost_usd']}, limit {plan['limits'][k]} "
+                             f"(spent today {plan['daily_budget']['spent_today']})")
+            elif k == "max_cost":
+                parts.append(f"max_cost needs {plan['cost_usd']}, limit {plan['limits'][k]}")
+            else:
+                parts.append(f"{k} needs {plan[k]}, limit {plan['limits'][k]}")
+        raise BudgetError("No completions sent. Budget exceeded: " + ", ".join(parts))
 
 
 def checked_probe(ep, model, tools, stream, check_json):
@@ -1692,22 +1804,26 @@ def tool_probe(ctx: Context, args: dict) -> str:
     workers = _clamp_int(args.get("workers"), PROBE_WORKERS_DEFAULT, 1, PROBE_WORKERS_MAX)
 
     targets: list[tuple[Endpoint, str]] = []
+    prices: list = []
     for ep in ctx.endpoints:
         if not ep.enabled:
             continue
         if endpoint and endpoint != ep.name:
             continue
-        models = discover_models(ep)
+        models, price_by_id = _discover_with_pricing(ep)
         if model:
             models = [model] if model in models else []
         elif contains:
             models = [m for m in models if contains in m.lower()]
-        targets.extend((ep, m) for m in models[:limit])
+        chosen = models[:limit]
+        targets.extend((ep, m) for m in chosen)
+        prices.extend(price_by_id.get(m) for m in chosen)
 
     if not targets:
         return "No models matched. Check endpoint name / model / contains."
 
-    preview = plan_or_stop(args, request_plan(args, len(targets), 1, check_stream, check_tools))
+    plan = request_plan(args, len(targets), 1, check_stream, check_tools, prices)
+    preview = plan_or_stop(args, plan)
     if preview:
         return preview
 
@@ -1725,6 +1841,8 @@ def tool_probe(ctx: Context, args: dict) -> str:
     # rows, and persist. add()+save() as two calls would leave a window where a
     # concurrent writer's batch can be clobbered.
     ctx.store.append(results)
+    if "daily_budget" in args and plan.get("cost_usd") is not None:
+        record_spend(plan["cost_usd"])
 
     ok = sum(1 for r in results if r["ok"])
     lines = [f"Probed {len(results)} models: {ok} ok, {len(results) - ok} failed.", ""]
@@ -2275,7 +2393,7 @@ def tool_audit(ctx: Context, args: dict) -> str:
     check_stream = _parse_bool(args.get("check_stream"), default=True)
     contains = (args.get("contains") or "").strip().lower()
 
-    models = discover_models(ep)
+    models, price_by_id = _discover_with_pricing(ep)
     catalog_size = len(models)
     if contains:
         models = [m for m in models if contains in m.lower()]
@@ -2289,7 +2407,8 @@ def tool_audit(ctx: Context, args: dict) -> str:
         return why
     advertised = len(models)
     targets = models[:limit]
-    plan = request_plan(args, len(targets), passes, check_stream, check_tools)
+    prices = [price_by_id.get(m) for m in targets]
+    plan = request_plan(args, len(targets), passes, check_stream, check_tools, prices)
     scope = {"catalog_size": catalog_size, "matched": advertised, "selected": len(targets),
              "filter": contains, "sampling": "catalog_order"}
     preview = plan_or_stop(args, {**plan, "scope": scope})
@@ -2311,6 +2430,8 @@ def tool_audit(ctx: Context, args: dict) -> str:
         else:
             rows.extend(run(m) for m in targets)
     ctx.store.append(rows)  # the audit is evidence too: ranking and the proxy reuse it
+    if "daily_budget" in args and plan.get("cost_usd") is not None:
+        record_spend(plan["cost_usd"])
     if _want_json(args):
         return json.dumps(dict(build_audit_json(endpoint, advertised, rows, workers=workers),
                                scope=scope, plan=plan),
@@ -2430,6 +2551,8 @@ for _name, _, _spec, _fn in TOOLS:
         _spec.update(plan="true: discovery and upper bounds only; no completions",
                      max_requests="reject the entire run above this many completion calls",
                      max_output_tokens="limit the sum of requested output token caps",
+                     max_cost="reject the run above this estimated USD cost (advertised pricing; price unknown -> refused)",
+                     daily_budget="reject the run when today's estimated spend plus this run exceeds this USD (ledger MODELLENS_SPEND_FILE)",
                      check_json="true: also verify a JSON object response")
 
 # MCP tool annotations (MCP spec 2025-06-18): tell agents the side-effect profile of each tool.
@@ -2635,6 +2758,10 @@ def main() -> int:
     ap.add_argument("--plan", action="store_true", help="audit/probe: discovery only, show upper bounds")
     ap.add_argument("--max-requests", type=int, help="reject runs above this many completion calls")
     ap.add_argument("--max-output-tokens", type=int, help="limit sum of requested output caps")
+    ap.add_argument("--max-cost", type=float,
+                    help="reject runs whose estimated USD cost exceeds this (advertised pricing; price unknown -> refused)")
+    ap.add_argument("--daily-budget", type=float,
+                    help="reject runs when today's estimated spend would exceed this USD (ledger: MODELLENS_SPEND_FILE, default ~/.config/modellens/spend.json)")
     ap.add_argument("--no-stream", action="store_true",
                     help="skip the streaming/TTFT probe")
     ap.add_argument("--profile", metavar="P",
@@ -2650,7 +2777,8 @@ def main() -> int:
     if (args.require is not None or args.min_samples is not None) and args.once != 'recommend':
         ap.error('requirements require recommend or an offline command')
     if args.once not in ("audit", "probe") and (args.plan or args.check_json or
-            args.max_requests is not None or args.max_output_tokens is not None):
+            args.max_requests is not None or args.max_output_tokens is not None or
+            args.max_cost is not None or args.daily_budget is not None):
         ap.error("plan, check-json and budgets require audit or probe")
 
     if args.config and not os.path.exists(args.config):
@@ -2673,7 +2801,7 @@ def main() -> int:
             tool_args["all"] = True
         if args.json:
             tool_args["format"] = "json"
-        for key in ("max_requests", "max_output_tokens", "plan", "check_json"):
+        for key in ("max_requests", "max_output_tokens", "max_cost", "daily_budget", "plan", "check_json"):
             value = getattr(args, key)
             if value is not None and value is not False:
                 tool_args[key] = value

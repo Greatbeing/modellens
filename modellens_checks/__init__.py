@@ -147,6 +147,15 @@ def compare(a, b):
         if delta:
             event = ('lost' if old['eligible'] else 'gained') if old['eligible'] != new['eligible'] else 'changed'
             changes.append(dict(id=mid, event=event, checks=delta))
+    slower, faster = [], []
+    for mid in sorted(left.keys() & right.keys()):
+        mo = left[mid].get('median_ms')
+        mn = right[mid].get('median_ms')
+        if mo and mn and mo > 0:
+            if mn > mo * 1.5:
+                slower.append(dict(id=mid, before_ms=mo, after_ms=mn))
+            elif mn < mo * 0.7:
+                faster.append(dict(id=mid, before_ms=mo, after_ms=mn))
     return dict(schema='modellens/diff@1', gateway=a['gateway'], before=a['generated_at'],
                 after=b['generated_at'], required=a['required'], min_samples=a['min_samples'],
                 max_age_hours=a['max_age_hours'], scope_changed=a['scope'] != b['scope'],
@@ -155,7 +164,8 @@ def compare(a, b):
                 before_stale=bool(a.get('snapshot_stale')),
                 after_stale=bool(b.get('snapshot_stale')),
                 only_before=sorted(left.keys() - right.keys()), only_after=sorted(right.keys() - left.keys()),
-                changes=changes, lost=sum(r['event'] == 'lost' for r in changes))
+                changes=changes, lost=sum(r['event'] == 'lost' for r in changes),
+                slower=slower, faster=faster)
 
 
 def text(report, explain=False):
@@ -163,6 +173,16 @@ def text(report, explain=False):
         lines = [f"{report['gateway']} | {report['before']} -> {report['after']} | lost eligibility: {report['lost']}"]
         if report.get('before_stale') or report.get('after_stale'):
             lines.append(f"Warning: snapshot older than {ml.STALE_AFTER_HOURS}h; eligibility is historical, not current health.")
+        gained = sum(1 for c in report['changes'] if c['event'] == 'gained')
+        lost_stream = sum(1 for c in report['changes']
+                          if c['checks'].get('stream', [None, None])[0] == 'pass'
+                          and c['checks']['stream'][1] != 'pass')
+        lines += [f"+ {len(report['only_after'])} models added",
+                  f"- {len(report['only_before'])} models removed",
+                  f"\u2193 {report['lost']} models lost eligibility",
+                  f"\u2191 {gained} models recovered",
+                  f"! {lost_stream} models lost streaming compatibility",
+                  f"! {len(report.get('slower') or [])} models became significantly slower"]
         for key in ('only_before', 'only_after'):
             lines.append(f"{key} (sample only): {', '.join(report[key]) or '-'}")
         for change in report['changes']:

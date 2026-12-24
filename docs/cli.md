@@ -26,12 +26,22 @@ python3 modellens.py --config config.json --once audit --endpoint gw \
 
 `--plan` reads `/models` for discovery and returns `modellens/plan@1` with
 `calls` per check, `max_requests`, `max_output_tokens` (upper bounds from
-requested caps), `limits`, `exceeded`, `cost_usd: null` and `scope` for audit.
-It sends no completion. If a budget is exceeded, the tool raises before any
-worker starts and the CLI exits 2. Output-token reservations are worst-case caps
-(chat 512, stream 32, tools 256, json 64), not a dollar quote. These budgets
-cover one CLI/MCP `probe`/`audit` run; they do not bound `modellens-monitor` or
-the proxy's background prober, which have their own batch and interval limits.
+requested caps), `limits`, `exceeded`, `cost_usd` (estimated from advertised
+pricing; `null` when any target's price is unknown), `cost_known` and `scope`
+for audit. It sends no completion. If a budget is exceeded, the tool raises
+before any worker starts and the CLI exits 2. Output-token reservations are
+worst-case caps (chat 512, stream 32, tools 256, json 64), not a dollar quote.
+
+**Cost budgets.** `--max-cost 0.50` refuses a run whose estimated USD cost
+exceeds the limit (advertised input/output pricing × prompt allowance + output
+caps). When any target's price is unknown the estimate is `null` and the run is
+refused — it never assumes a price. `--daily-budget 1.00` also counts today's
+estimated spend from a local ledger (`MODELLENS_SPEND_FILE`, default
+`~/.config/modellens/spend.json`), written after each run.
+
+These budgets cover one CLI/MCP `probe`/`audit` run; they do not bound
+`modellens-monitor` or the proxy's background prober, which have their own
+batch and interval limits.
 
 ## Offline snapshot checks
 
@@ -86,3 +96,9 @@ next. `--json` emits `modellens/doctor@1`. See [doctor.md](doctor.md).
 `modellens verify` is the offline eligibility gate (this command was called
 `doctor` before 0.10.0): `--require`, `--min-samples`, `--max-age-hours`,
 `--fail-on`, `--json`, `--html`.
+
+`modellens diff before.json after.json` text output starts with a readable
+summary — `+ N models added`, `- N models removed`, `↓ N models lost
+eligibility`, `↑ N recovered`, `! N models lost streaming compatibility`,
+`! N models became significantly slower` (median_ms ×1.5; JSON adds `slower`
+and `faster` lists).

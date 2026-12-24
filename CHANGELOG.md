@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.11.0 - 2026-12-24
+
+### Added
+- **Cost budgets for probing**: `--max-cost USD` and `--daily-budget USD` on
+  audit/probe. The plan now estimates `cost_usd` from advertised input/output
+  pricing (prompt allowance + output caps); when any target's price is unknown
+  the estimate is `null` and the run is refused — it never assumes a price.
+  `--daily-budget` counts today's estimated spend from a local ledger
+  (`MODELLENS_SPEND_FILE`, default `~/.config/modellens/spend.json`), written
+  after each run. MCP tool schemas updated too.
+- **Readable diff summary**: `modellens diff` text output starts with
+  `+ N models added`, `- N models removed`, `↓ N models lost eligibility`,
+  `↑ N recovered`, `! N lost streaming compatibility`, `! N became
+  significantly slower` (median_ms ×1.5); JSON adds `slower` / `faster`.
+
+### Changed
+- Landing page: new "ModelLens Doctor" showcase section, 3-column capability
+  grid, tighter section rhythm, updated nav; test count 529.
+
+529 tests pass.
+
 ## 0.10.0 - 2026-12-24
 
 ### Added
