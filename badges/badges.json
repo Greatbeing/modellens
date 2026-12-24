@@ -1,12 +1,8 @@
 {
-  "ci": "pending",
+  "ci": "success",
   "ci_source": "github api",
-  "downloads": {
-    "last_day": 656,
-    "last_month": 2935,
-    "last_week": 1172
-  },
-  "downloads_source": "pypistats",
+  "downloads": null,
+  "downloads_source": "unavailable",
   "models_alive_gateway": "magpie",
   "models_alive_pct": 59.6,
   "package": "modellens-mcp",
