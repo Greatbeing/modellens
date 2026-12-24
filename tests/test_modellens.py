@@ -818,7 +818,7 @@ class McpProtocolTest(unittest.TestCase):
         r = M.handle(self.ctx, {"id": 2, "method": "tools/list"})
         tools = r["result"]["tools"]
         self.assertEqual([t["name"] for t in tools],
-                         ["list_models", "probe", "ranking", "recommend", "report", "audit"])
+                         ["list_models", "probe", "ranking", "recommend", "report", "analyze", "audit"])
         self.assertTrue(all(t.get("annotations") for t in tools))
 
     def test_annotations_are_honest_about_network(self):

@@ -14,7 +14,7 @@ modellens-monitor --config config.json --data history.json --status status.json
 | model state | how long until the next probe | why |
 |---|---|---|
 | never probed (`unknown`) | now — first in line | no evidence yet |
-| `alive` | `--alive-interval` (default 3600s) | freshness costs one request each |
+| `alive` | `--alive-interval` (default 14400s = 4h) | freshness is rent paid in quota; real traffic and `modellens analyze` cover the gap |
 | `down`, transient (429, timeout, 5xx) | `--down-interval` (default 21600s) | can recover by itself |
 | `down`, structural (400/402/403/404/410) | `--structural-interval` (default 86400s) | removed, unpaid, unauthorised, or refuses chat: waiting will not change it |
 | non-chat model (embedding/image/audio, labelled `non_chat`) | never (due list excludes it) | a chat probe would always fail; it is not a dead chat model |

@@ -43,7 +43,7 @@ history — use the ones you need, or the whole loop:
 | 📋&nbsp;**Audit** | One command → a shareable Markdown + JSON report of the whole gateway: advertised vs alive, latency, failure breakdown, per-model verdict. `--passes` strengthens the evidence; `--json` gives `modellens/audit@1`. | “Show me the truth about my whole catalogue — and let me hand that truth to someone else.” |
 | 📡&nbsp;**Monitor** | Stays running. Probes only what is due (adaptive intervals + structural-failure backoff), detects **new and removed models**, records up/down transitions, and can use the gateway's own request log as **zero-token evidence**. Writes `status.json` + `status.md`. | “Tell me when a model breaks or appears — without re-probing 150 dead models every hour.” |
 | 🧭&nbsp;**Route** | OpenAI-compatible proxy: `model: "auto"` (or `auto:fast` / `auto:capable` / `auto:cheap` / `auto:balanced`) routes to the best measured model, with failover, circuit breaker, sticky sessions, cost ceiling, capability gates and Prometheus metrics. A real model id passes through untouched. | “My router picks the first entry in the list — which is the slow or dead one.” |
-| 🔌&nbsp;**Use&nbsp;it&nbsp;everywhere** | MCP server (six tools for agents), Open WebUI Pipe (hide dead models from the picker), LiteLLM `model_list` generator, New API channel×model audit with `--apply-prune` cleanup, public JSON API and a shields badge. | “My UI shows dead models”; “my agent cannot tell which models work”; “New API calls the channel green because its one test model answered.” |
+| 🔌&nbsp;**Use&nbsp;it&nbsp;everywhere** | MCP server (seven tools for agents), Open WebUI Pipe (hide dead models from the picker), LiteLLM `model_list` generator, New API channel×model audit with `--apply-prune` cleanup, public JSON API and a shields badge. | “My UI shows dead models”; “my agent cannot tell which models work”; “New API calls the channel green because its one test model answered.” |
 
 Everything shares one `history.json` and one scoring model:
 **Discover → Probe → Rank → Recommend → Route**, with **Audit** to see the whole
@@ -67,6 +67,27 @@ evidence, and the [Magpie community plugin](https://github.com/magpie-community/
 already gives your agents `modellens_probe` — with `modellens_status` (zero-token
 cached state) open for review in PR #2635.
 [Magpie setup guide →](https://github.com/Greatbeing/modellens/tree/main/integrations/magpie/)
+
+## Start with evidence you already paid for
+
+Every real call through your gateway — success or failure — already cost
+tokens and left a record. Mining that log is free; probing to re-learn it is
+not. **Evidence order, cheapest first: log mining → shared evidence → audit
+probe (fills gaps) → just-in-time check at the decision point.**
+
+```bash
+# Zero tokens. Failure attribution, waste bill, routing regret, demand map,
+# speed evidence (TTFT / decode tok/s / goodput) from real traffic.
+modellens analyze ~/.config/magpie/usage.jsonl
+modellens analyze --demo   # synthetic data, report shape only
+```
+
+`analyze` answers what a probe cannot: whose fault failures are (model gone
+vs provider account in arrears vs quota vs your own client), what failed
+calls wasted, whether your router picks well, which catalogue models have
+zero demand, and how fast models really are under your payloads — including
+**goodput** (successful output tokens over all wall time, failures counted),
+the only honest speed. Details: [docs/analyze.md](docs/analyze.md).
 
 ## 60-second start
 
@@ -169,8 +190,8 @@ Full options and presets: [docs/configuration.md](https://github.com/Greatbeing/
 
 ## Run as an MCP server
 
-Point any MCP client at `modellens` with `--config` and `--data`; six tools
-(`list_models`, `probe`, `ranking`, `recommend`, `report`, `audit`) are exposed over
+Point any MCP client at `modellens` with `--config` and `--data`; seven tools
+(`list_models`, `probe`, `ranking`, `recommend`, `report`, `analyze`, `audit`) are exposed over
 stdio. `audit` and `report` accept `format: "json"`.
 
 Client configuration, DeepSeek Harness registration and tool parameters:
@@ -204,7 +225,7 @@ modellens-monitor --config config.json --data history.json --status status.json
 ```
 
 - **Adaptive cadence** — a model that answered is re-checked after
-  `--alive-interval` (default 3600s); one that is down waits `--down-interval`
+  `--alive-interval` (default 14400s = 4h); one that is down waits `--down-interval`
   (default 21600s). Never-probed models go first, then the oldest.
 - **Failures that cannot fix themselves are checked rarely.** A model whose last
   probe returned 400, 402, 403, 404 or 410 is removed, unpaid, unauthorised or

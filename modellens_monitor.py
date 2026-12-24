@@ -1076,8 +1076,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--endpoint", default="", help="endpoint name (default: first enabled)")
     ap.add_argument("--status", default="status.json",
                     help="status JSON to write; a .md sibling is written too")
-    ap.add_argument("--alive-interval", type=float, default=3600.0,
-                    help="seconds between probes for a model that answered (default 3600)")
+    ap.add_argument("--alive-interval", type=float, default=14400.0,
+                    help="seconds between probes for a model that answered (default 14400 = 4h; "
+                         "freshness is rent paid in quota — real traffic and analyze cover the gap)")
     ap.add_argument("--down-interval", type=float, default=21600.0,
                     help="seconds between probes for a model that is down (default 21600)")
     ap.add_argument("--structural-interval", type=float, default=86400.0,
@@ -1112,8 +1113,11 @@ def main(argv: list[str] | None = None) -> int:
                     help="seconds between /models refreshes (default 600)")
     ap.add_argument("--once", action="store_true",
                     help="probe up to --batch due models, write status, exit")
+    ap.add_argument("--stream", action="store_true",
+                    help="also run the streaming/TTFT probe (doubles requests per probe; "
+                         "off by default — TTFT evidence comes cheaper from the usage log)")
     ap.add_argument("--no-stream", action="store_true",
-                    help="skip the streaming/TTFT probe (halves requests per probe)")
+                    help="kept for compatibility; streaming probe is off unless --stream")
     ap.add_argument("--check-tools", action="store_true",
                     help="also test function calling on models that answered")
     ap.add_argument("--contains", default="", help="only monitor models matching this substring")
@@ -1166,7 +1170,7 @@ def main(argv: list[str] | None = None) -> int:
         structural_interval=args.structural_interval,
         batch=args.batch, tick=args.tick, pace=args.pace,
         discover_interval=args.discover_interval,
-        check_stream=not args.no_stream, check_tools=args.check_tools,
+        check_stream=args.stream and not args.no_stream, check_tools=args.check_tools,
         contains=args.contains, webhook=args.webhook,
         usage_log=args.usage_log, usage_max_age_s=args.usage_max_age,
         usage_interval=args.usage_interval, no_probe=tuple(args.no_probe),

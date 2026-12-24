@@ -1,5 +1,37 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- **`modellens analyze` — evidence from calls already paid for.** Mines a gateway
+  usage log (Magpie `usage.jsonl`) at zero token cost: failure attribution by
+  responsibility layer (provider account / quota / model / client / upstream /
+  user; `arrearage` arriving as HTTP 400 is attributed to the provider account,
+  not the model), reliability under real load (Wilson lower bound, latency/TTFT
+  p50/p95), routing regret (group requests vs what actually served them,
+  including calls served by proven-bad models), demand map with catalogue
+  coverage, waste bill (failed calls, wasted wall time/tokens, suspected
+  retries), forecast signals (quota drain, latency creep, failure bursts), and
+  speed evidence: TTFT, decode tok/s, prefill proxy stratified by prompt size,
+  tail ratio, and **goodput** (successful output tokens over all wall time,
+  failures in the denominator). Same-model-across-providers consistency table.
+  Probe/synthetic rows are excluded so a probe never certifies itself as real
+  traffic. `--json` emits `modellens/analyze@1`; `--demo` runs on labelled
+  synthetic data; `--catalog` measures demand coverage; `--since-hours`,
+  `--out`. Also exposed as the MCP `analyze` tool (read-only, closed-world):
+  agents should mine the log before spending quota on probes.
+- Docs: `docs/analyze.md`. Evidence order is now stated project-wide:
+  log mining → shared evidence → audit probe (fills gaps) → just-in-time check.
+
+### Changed
+- **Monitor defaults are frugal.** `--alive-interval` default 3600s → 14400s (4h,
+  matching the shipped systemd unit), and the streaming/TTFT probe is opt-in via
+  `--stream` (`--no-stream` kept as a compatibility no-op). Freshness is rent
+  paid in quota; TTFT evidence comes cheaper from the usage log. On the measured
+  gateways this is the ~12,000 → ~1,600 requests/day configuration, now the
+  default instead of a tuning secret.
+- 501 tests pass.
+
 ## 0.5.0 - 2026-12-24
 
 ### Changed

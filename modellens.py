@@ -2318,6 +2318,33 @@ def tool_audit(ctx: Context, args: dict) -> str:
     return build_audit(endpoint, advertised, rows, workers=workers)
 
 
+def tool_analyze(ctx: Context, args: dict) -> str:
+    """Mine the gateway usage log: evidence from calls already paid for.
+
+    Zero tokens, local file only. This is the cheapest evidence there is —
+    failure attribution, waste bill, routing regret, demand map and speed
+    evidence (TTFT / decode / goodput) from real traffic. Probes are for
+    what logs cannot see (models never routed to), not a substitute.
+    """
+    from modellens_analyze import analyze as _analyze, load_rows, render_markdown
+    path = str(args.get("path") or os.environ.get(
+        "MODELLENS_USAGE_LOG", "~/.config/magpie/usage.jsonl"))
+    path = os.path.expanduser(path)
+    if not os.path.exists(path):
+        raise ValueError(
+            f"no usage log at {path}; pass path=... or set MODELLENS_USAGE_LOG. "
+            "Without a log, use audit/probe — but know they spend tokens.")
+    rows, _bad = load_rows(path)
+    since = args.get("since_hours")
+    if since:
+        cutoff = time.time() - float(since) * 3600
+        rows = [r for r in rows if r["ts"] is None or r["ts"] >= cutoff]
+    rep = _analyze(rows, top=15)
+    if str(args.get("format") or "").lower() == "json":
+        return json.dumps(rep, ensure_ascii=False, indent=2)
+    return render_markdown(rep)
+
+
 TOOLS = [
     ("list_models",
      "List the models each configured endpoint advertises (GET {base_url}/models). "
@@ -2369,6 +2396,17 @@ TOOLS = [
     "(schema modellens/report@1) that other tools can consume.",
     {"format": "output format: markdown (default) or json"},
     tool_report),
+    ("analyze",
+     "Mine the gateway usage log (Magpie usage.jsonl) for evidence from calls ALREADY "
+     "PAID FOR: failure attribution (whose fault — model, provider account, quota, "
+     "client), waste bill, routing regret, demand map, and speed evidence (TTFT, "
+     "decode tok/s, goodput) from real traffic. ZERO tokens, local file only, "
+     "read-only. Use this FIRST before probe/audit: probes spend quota to learn what "
+     "the log may already know; probe only the gaps (models with no traffic).",
+     {"path": "usage log path (default ~/.config/magpie/usage.jsonl or $MODELLENS_USAGE_LOG)",
+      "since_hours": "only rows from the last N hours",
+      "format": "output format: markdown (default) or json (schema modellens/analyze@1)"},
+     tool_analyze),
     ("audit",
      "Health-check ONE gateway end to end: discover every model it advertises, probe each "
      "once with a REAL completion, and return a shareable markdown report — how many "
@@ -2396,6 +2434,8 @@ for _name, _, _spec, _fn in TOOLS:
 
 # MCP tool annotations (MCP spec 2025-06-18): tell agents the side-effect profile of each tool.
 TOOL_ANNOTATIONS = {
+    "analyze":     {"readOnlyHint": True, "destructiveHint": False,
+                    "idempotentHint": True, "openWorldHint": False},
     "list_models": {"readOnlyHint": True, "destructiveHint": False,
                     "idempotentHint": True, "openWorldHint": True},
     "probe":       {"readOnlyHint": False, "destructiveHint": False,
@@ -2529,6 +2569,16 @@ def main() -> int:
             stream.reconfigure(encoding="utf-8")
         except (AttributeError, ValueError):
             pass
+    if len(sys.argv) > 1 and sys.argv[1] == "analyze":
+        # Evidence from calls already paid for: mine the gateway usage log
+        # (failure attribution, waste bill, routing regret, demand map).
+        # Zero tokens; see modellens_analyze.py.
+        try:
+            from modellens_analyze import main as analyze_main
+        except ModuleNotFoundError:
+            print("Analyze requires the full package or source checkout.", file=sys.stderr)
+            return 2
+        return analyze_main(sys.argv[2:])
     if len(sys.argv) > 1 and sys.argv[1] in ("doctor", "demo", "diff", "explain"):
         try:
             from modellens_checks import offline_main
@@ -2539,7 +2589,7 @@ def main() -> int:
     argv = sys.argv[1:]
     if argv and argv[0] in ("audit", "probe", "recommend"):
         argv = ["--once", *argv]
-    ap = argparse.ArgumentParser(description="ModelLens MCP server. Commands: demo, doctor, explain, diff (offline); audit, probe, recommend (gateway).")
+    ap = argparse.ArgumentParser(description="ModelLens MCP server. Commands: analyze (mine usage log, zero tokens), demo, doctor, explain, diff (offline); audit, probe, recommend (gateway).")
     ap.add_argument("--version", action="version",
                     version=f"modellens {SERVER_VERSION}")
     ap.add_argument("--config", default=os.environ.get("MODELLENS_CONFIG", ""),
