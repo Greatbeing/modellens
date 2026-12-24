@@ -1,10 +1,8 @@
 name: Publish to npm
 
 # Dual-publish companion to publish.yml (PyPI): every GitHub release also
-# publishes the npm package `@greatbeing/modellens` in npm/ at the release
-# tag's version, so the two registries cannot drift. (The PyPI distribution
-# keeps its name: modellens-mcp. npm refused the unscoped `modellens` as too
-# similar to the existing package model-lens.) Auth is npm trusted publishing
+# publishes the npm package `modellens-mcp` in npm/ at the release tag's
+# version, so the two registries cannot drift. Auth is npm trusted publishing
 # (OIDC) — no stored token.
 # One-time setup on npmjs.com: package Settings -> Trusted Publisher ->
 # GitHub Actions -> owner Greatbeing, repository modellens, workflow
