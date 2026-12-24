@@ -17,7 +17,7 @@ checkout, `python modellens.py ...`:
 
 ```bash
 modellens demo
-modellens doctor saved-audit.json --require stream,tools --min-samples 5
+modellens verify saved-audit.json --require stream,tools --min-samples 5
 modellens explain saved-audit.json --model vendor/model --require stream
 modellens diff before.json after.json --require stream
 ```
@@ -26,7 +26,7 @@ Each check state is `pass`, `fail`, `thin`, `unknown` or `stale`. New audits
 record per-check `checks.<name>` counts, latest result and timestamp. Legacy
 audits only prove an observed pass, not the latest result, and can only be aged
 by the snapshot's `generated_at`. All four support `--json` and
-`--fail-on`; `demo` and `doctor` can also write `--html NEW_FILE`; invalid input
+`--fail-on`; `demo` and `verify` can also write `--html NEW_FILE`; invalid input
 exits 2.
 
 ## Configure

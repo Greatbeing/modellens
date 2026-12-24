@@ -40,14 +40,14 @@ models, call completions, or need credentials:
 
 ```bash
 python3 modellens.py demo
-python3 modellens.py doctor audit.json --require stream,tools --min-samples 5 \
+python3 modellens.py verify audit.json --require stream,tools --min-samples 5 \
   --max-age-hours 6 --json
 python3 modellens.py explain audit.json --model vendor/model --require stream
 python3 modellens.py diff before.json after.json --require stream --fail-on loss
 ```
 
 - `demo` evaluates the bundled snapshot (default `--require stream`).
-- `doctor` summarizes sample, answered-at-least-once, eligible, low-evidence,
+- `verify` summarizes sample, answered-at-least-once, eligible, low-evidence,
   failure classes and reasons. `--require` is a comma list of `chat`, `visible`,
   `exact`, `stream`, `complete`, `tools`, `json` (always includes `chat`).
 - `explain FILE --model ID` prints per-check state, count, basis and timestamp
@@ -56,15 +56,15 @@ python3 modellens.py diff before.json after.json --require stream --fail-on loss
   identical requirement settings. It reports `gained`, `lost` or `changed`
   eligibility, `only_before`/`only_after` (sample-only), `scope_changed` and the
   count of lost candidates.
-- `--json` emits `modellens/doctor@1` / `explain@1` / `diff@1`. `demo` and
-  `doctor` also accept `--html NEW_FILE` to write a standalone HTML report and
+- `--json` emits `modellens/verify@1` / `explain@1` / `diff@1`. `demo` and
+  `verify` also accept `--html NEW_FILE` to write a standalone HTML report and
   refuse to overwrite an existing file. `--max-age-hours H` marks older checks
   `stale`.
 - Snapshots older than six hours are flagged `snapshot_stale` in JSON and get a
   warning line in text output (`diff` flags `before_stale`/`after_stale`).
   Eligibility in an old snapshot is historical, not a current-health claim.
 - Exit codes: `0` success, `1` `--fail-on` condition
-  (`empty`/`excluded` for doctor, `loss`/`change` for diff; `excluded` means at
+  (`empty`/`excluded` for verify, `loss`/`change` for diff; `excluded` means at
   least one sampled model is not eligible; `change` means any diff entry),
   `2` invalid input or runtime error.
 
@@ -74,3 +74,15 @@ Only `pass` makes a required check pass; `non_chat` and `blocked` models are
 excluded from eligibility. New audits use `checks.<name>.last` and its timestamp;
 legacy boolean/count fields mean at least one pass was observed, so they can
 only be dated by the snapshot's `generated_at`.
+
+
+## Health report — `modellens doctor`
+
+`modellens doctor [audit.json]` reads a saved `modellens/audit@1` snapshot and
+prints the plain-language Gateway Health Report: advertised / responded /
+passed streaming / failed chat attempts, what needs attention and what to do
+next. `--json` emits `modellens/doctor@1`. See [doctor.md](doctor.md).
+
+`modellens verify` is the offline eligibility gate (this command was called
+`doctor` before 0.10.0): `--require`, `--min-samples`, `--max-age-hours`,
+`--fail-on`, `--json`, `--html`.

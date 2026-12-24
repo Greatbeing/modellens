@@ -1,4 +1,4 @@
-"""Offline evidence checks: doctor / explain / diff / demo.
+"""Offline evidence checks: verify / explain / diff / demo.
 
 No network, no gateway and no credentials: every fixture is a local JSON
 document, and timestamps are pinned except where the CLI itself computes now.
@@ -165,7 +165,7 @@ class InspectTest(unittest.TestCase):
     def test_required_names_are_deduplicated_and_ordered(self):
         report = self.inspect(clean_model(), required=("stream", "chat", "stream"))
         self.assertEqual(report["required"], ["stream", "chat"])
-        self.assertEqual(report["schema"], "modellens/doctor@1")
+        self.assertEqual(report["schema"], "modellens/verify@1")
         self.assertTrue(report["models"][0]["eligible"])
 
     def test_new_checks_pass_fail_thin_unknown_stale(self):
@@ -434,35 +434,35 @@ class OfflineCliTest(unittest.TestCase):
             rc = exc.code if isinstance(exc.code, int) else 2
         return rc, out.getvalue(), err.getvalue()
 
-    def test_doctor_prints_text_counts_and_json(self):
-        rc, out, err = self.run_mod("doctor", self.path)
+    def test_verify_prints_text_counts_and_json(self):
+        rc, out, err = self.run_mod("verify", self.path)
         self.assertEqual((rc, err), (0, ""))
         self.assertIn("2 sampled | 2 answered at least once | 1 eligible", out)
-        rc, out, err = self.run_mod("doctor", self.path, "--require", "stream", "--json")
+        rc, out, err = self.run_mod("verify", self.path, "--require", "stream", "--json")
         self.assertEqual(rc, 0)
         doc = json.loads(out)
         self.assertEqual(doc["required"], ["chat", "stream"])
         self.assertEqual(doc["summary"]["eligible"], 1)
 
-    def test_doctor_fail_on_exit_codes(self):
-        rc, out, err = self.run_mod("doctor", self.path, "--require", "json",
+    def test_verify_fail_on_exit_codes(self):
+        rc, out, err = self.run_mod("verify", self.path, "--require", "json",
                                     "--fail-on", "empty")
         self.assertEqual((rc, err), (1, ""))
         self.assertIn("0 eligible", out)
-        rc, _, _ = self.run_mod("doctor", self.path, "--require", "stream")
+        rc, _, _ = self.run_mod("verify", self.path, "--require", "stream")
         self.assertEqual(rc, 0)
-        rc, _, _ = self.run_mod("doctor", self.path, "--require", "stream",
+        rc, _, _ = self.run_mod("verify", self.path, "--require", "stream",
                                 "--fail-on", "excluded")
         self.assertEqual(rc, 1)  # g/bad is excluded
         clean = self.write(snapshot(model("g/ok", checks={
             "chat": check(), "stream": check()})), "clean.json")
-        rc, _, _ = self.run_mod("doctor", clean, "--require", "stream",
+        rc, _, _ = self.run_mod("verify", clean, "--require", "stream",
                                 "--fail-on", "excluded")
         self.assertEqual(rc, 0)
-        rc, _, _ = self.run_mod("doctor", clean, "--require", "stream",
+        rc, _, _ = self.run_mod("verify", clean, "--require", "stream",
                                 "--fail-on", "empty")
         self.assertEqual(rc, 0)
-        rc, _, _ = self.run_mod("doctor", clean, "--require", "tools",
+        rc, _, _ = self.run_mod("verify", clean, "--require", "tools",
                                 "--fail-on", "empty")
         self.assertEqual(rc, 1)
 
@@ -477,29 +477,29 @@ class OfflineCliTest(unittest.TestCase):
 
     def test_html_report_is_written_once_and_never_overwritten(self):
         html = os.path.join(self.tmp.name, "report.html")
-        rc, out, err = self.run_mod("doctor", self.path, "--html", html, "--json")
+        rc, out, err = self.run_mod("verify", self.path, "--html", html, "--json")
         self.assertEqual((rc, err), (0, ""))
         self.assertTrue(json.loads(out)["summary"])
         with open(html, encoding="utf-8") as fh:
             body = fh.read()
         self.assertIn("<!doctype html>", body)
         self.assertIn("g/ok", body)
-        rc, out, err = self.run_mod("doctor", self.path, "--html", html)
+        rc, out, err = self.run_mod("verify", self.path, "--html", html)
         self.assertEqual((rc, out), (2, ""))
         self.assertIn("modellens:", err)
 
     def test_malformed_snapshot_and_requirements_return_2(self):
         bad = self.write({"schema": "modellens/audit@1", "models": []}, "bad.json")
-        rc, out, err = self.run_mod("doctor", bad)
+        rc, out, err = self.run_mod("verify", bad)
         self.assertEqual((rc, out), (2, ""))
         self.assertIn("modellens:", err)
-        for argv in (["doctor", self.path, "--require", "bogus"],
-                     ["doctor", self.path, "--min-samples", "0"],
-                     ["doctor", self.path, "--max-age-hours", "-1"],
-                     ["doctor", self.path, "--max-age-hours", "nan"],
-                     ["doctor", self.path, "--require", "stream,,chat",
+        for argv in (["verify", self.path, "--require", "bogus"],
+                     ["verify", self.path, "--min-samples", "0"],
+                     ["verify", self.path, "--max-age-hours", "-1"],
+                     ["verify", self.path, "--max-age-hours", "nan"],
+                     ["verify", self.path, "--require", "stream,,chat",
                       "--max-age-hours", "inf"],
-                     ["doctor", os.path.join(self.tmp.name, "absent.json")]):
+                     ["verify", os.path.join(self.tmp.name, "absent.json")]):
             rc, out, err = self.run_mod(*argv)
             self.assertEqual((rc, out), (2, ""), argv)
             self.assertTrue(err.strip(), argv)
@@ -528,7 +528,7 @@ class OfflineCliTest(unittest.TestCase):
         rc, out, err = self.run_mod("demo", "--json")
         self.assertEqual((rc, err), (0, ""))
         doc = json.loads(out)
-        self.assertEqual(doc["schema"], "modellens/doctor@1")
+        self.assertEqual(doc["schema"], "modellens/verify@1")
         self.assertIn("chat", doc["required"])
         self.assertIn("stream", doc["required"])
         self.assertEqual(doc["summary"]["sample"], 359)
@@ -551,18 +551,18 @@ class ModellensEntryTest(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(json.loads(r.stdout)["summary"]["sample"], 359)
 
-    def test_doctor_and_explain_via_entrypoint(self):
+    def test_verify_and_explain_via_entrypoint(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = os.path.join(tmp, "a.json")
             with open(path, "w", encoding="utf-8") as fh:
                 json.dump(snapshot(clean_model("g/ok")), fh)
-            r = self.run_cli("doctor", path)
+            r = self.run_cli("verify", path)
             self.assertEqual(r.returncode, 0, r.stderr)
             self.assertIn("1 sampled | 1 answered at least once | 1 eligible", r.stdout)
             r = self.run_cli("explain", path, "--model", "g/ok")
             self.assertEqual(r.returncode, 0, r.stderr)
             self.assertIn("g/ok", r.stdout)
-            r = self.run_cli("doctor", path, "--require", "bogus")
+            r = self.run_cli("verify", path, "--require", "bogus")
             self.assertEqual(r.returncode, 2)
             self.assertIn("invalid requirements", r.stderr)
 

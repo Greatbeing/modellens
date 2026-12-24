@@ -126,6 +126,8 @@ Real traffic only; five definitions with explicit rules:
 modellens analyze ~/.config/magpie/usage.jsonl --state
 ```
 
+**Plain-language health report: `modellens doctor audit.json`** — turns a saved audit snapshot into advertised / responded / streaming / never answered, what needs attention and what to do next ([docs/doctor.md](docs/doctor.md)).
+
 **One command for the whole pipeline: `modellens checkup <log>`** — state + failure
 attribution + picks; `--save snap.json`, change a route, then
 `--compare snap.json` to see what moved. It auto-detects Magpie `usage.jsonl`,
@@ -145,7 +147,7 @@ attribution + picks; `--save snap.json`, change a route, then
 `python benchmarks/reproduce.py` recomputes the published numbers from the
 [two-pass snapshot](audits/magpie-2026-12.json), and `python modellens.py demo`
 evaluates the bundled audit (214 models answered, but only 201 also passed a
-streaming check at least once; all 359 have low evidence). `doctor`, `explain`
+streaming check at least once; all 359 have low evidence). `verify`, `explain`
 and `diff` work on any saved `modellens/audit@1` snapshot.
 
 **Check your own gateway:** set `GATEWAY_API_KEY` in your environment if required.
@@ -462,7 +464,7 @@ touch the network or credentials:
 
 ```bash
 python modellens.py demo                                   # bundled snapshot, no key
-python modellens.py doctor audit.json --require stream,tools --min-samples 5 --max-age-hours 6
+python modellens.py verify audit.json --require stream,tools --min-samples 5 --max-age-hours 6
 python modellens.py explain audit.json --model vendor/model --require stream
 python modellens.py diff before.json after.json --require stream --fail-on loss
 ```
@@ -472,7 +474,7 @@ pass. New audits carry per-check `checks.<name>` (`tested`, `passed`, `last`,
 `at`) and inspect the last result and its timestamp. Legacy audits only have
 boolean or count fields: those prove at most one observed pass, not the latest
 result or its time, so their freshness is bounded by the snapshot's
-`generated_at`. Add `--json`; `demo` and `doctor` can also write a standalone
+`generated_at`. Add `--json`; `demo` and `verify` can also write a standalone
 report with `--html NEW_FILE` (never overwrites), and all four commands support
 `--fail-on empty|excluded` (for `diff`: `--fail-on loss|change`) for CI exit
 code 1. Invalid input exits 2. Snapshots older than six hours are marked
@@ -500,7 +502,7 @@ evidence, ranking, recommendation with optional required checks, markdown and
 JSON reports, MCP stdio, CLI, the routing proxy (with opt-in strict evidence
 and explicit stale fallback), `modellens-monitor` (adaptive cadence,
 structural-failure backoff, catalog-change detection, passive evidence from
-Magpie's usage log), offline `demo`/`doctor`/`explain`/`diff`, budget preflight,
+Magpie's usage log), offline `demo`/`verify`/`explain`/`diff`, budget preflight,
 and the Open WebUI, LiteLLM and New API integrations. Published audits, a
 public JSON API and a shields badge live on
 [greatbeing.github.io/modellens](https://greatbeing.github.io/modellens/).

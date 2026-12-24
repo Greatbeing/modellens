@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.10.0 - 2026-12-24
+
+### Added
+- **`modellens doctor [audit.json]` — the plain-language Gateway Health Report.**
+  Reads a saved `modellens/audit@1` snapshot (zero tokens, no network) and prints
+  advertised / responded / passed streaming / failed both chat attempts, what
+  needs attention (quota or rate-limit, payment-required, responders without a
+  successful stream check, plus other failure classes) and recommendations.
+  `--json` emits `modellens/doctor@1`; `--out` writes to a file.
+- The previous offline eligibility command `modellens doctor` is now
+  **`modellens verify`** (same flags: `--require`, `--min-samples`,
+  `--max-age-hours`, `--fail-on`, `--json`, `--html`; schema
+  `modellens/verify@1`). Docs and tests updated.
+
+525 tests pass.
+
 ## 0.9.1 - 2026-12-24
 
 ### Added

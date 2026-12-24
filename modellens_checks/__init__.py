@@ -123,7 +123,7 @@ def inspect(doc, required, minimum=1, max_age=None, now=None):
                    answered=sum(r['ok'] > 0 for r in rows),
                    reasons=dict(Counter(x for r in rows for x in r['reasons'])),
                    failures=dict(Counter(r['failure'] for r in rows if r['failure'])))
-    return dict(schema='modellens/doctor@1', gateway=doc['gateway'], generated_at=doc['generated_at'],
+    return dict(schema='modellens/verify@1', gateway=doc['gateway'], generated_at=doc['generated_at'],
                 scope=doc.get('scope'), required=required, min_samples=minimum,
                 max_age_hours=max_age,
                 snapshot_age_hours=round(age_hours, 1) if age_hours is not None else None,
@@ -219,7 +219,7 @@ def offline_main(argv):
     parser.add_argument('--min-samples', type=int, default=1)
     parser.add_argument('--max-age-hours', type=float)
     parser.add_argument('--json', action='store_true')
-    if cmd in ('demo', 'doctor'):
+    if cmd in ('demo', 'verify'):
         parser.add_argument('--html', metavar='NEW_FILE')
     parser.add_argument('--fail-on', choices=['loss', 'change'] if cmd == 'diff' else ['empty', 'excluded'])
     args = parser.parse_args(argv[1:])

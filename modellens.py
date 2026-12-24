@@ -46,7 +46,7 @@ from statistics import median
 
 PROTOCOL_VERSION = "2024-11-05"
 SERVER_NAME = "modellens"
-SERVER_VERSION = "0.9.1"
+SERVER_VERSION = "0.10.0"
 
 # Every request ModelLens makes carries this. Magpie derives its usage-log
 # `agent` field from the User-Agent (or, with none, from the executable name),
@@ -2595,7 +2595,11 @@ def main() -> int:
             print("magpie adapter requires the full package or source checkout.", file=sys.stderr)
             return 2
         return magpie_main(sys.argv[2:])
-    if len(sys.argv) > 1 and sys.argv[1] in ("doctor", "demo", "diff", "explain"):
+    if len(sys.argv) > 1 and sys.argv[1] == "doctor":
+        # Plain-language Gateway Health Report from an audit snapshot (zero tokens).
+        from modellens_doctor import doctor_main
+        return doctor_main(sys.argv[2:])
+    if len(sys.argv) > 1 and sys.argv[1] in ("verify", "demo", "diff", "explain"):
         try:
             from modellens_checks import offline_main
         except ModuleNotFoundError:
@@ -2605,7 +2609,7 @@ def main() -> int:
     argv = sys.argv[1:]
     if argv and argv[0] in ("audit", "probe", "recommend"):
         argv = ["--once", *argv]
-    ap = argparse.ArgumentParser(description="ModelLens MCP server. Commands: analyze (mine usage log, zero tokens), demo, doctor, explain, diff (offline); audit, probe, recommend (gateway).")
+    ap = argparse.ArgumentParser(description="ModelLens MCP server. Commands: analyze (mine usage log, zero tokens), checkup, magpie, demo, verify, explain, diff (offline), doctor (health report); audit, probe, recommend (gateway).")
     ap.add_argument("--version", action="version",
                     version=f"modellens {SERVER_VERSION}")
     ap.add_argument("--config", default=os.environ.get("MODELLENS_CONFIG", ""),

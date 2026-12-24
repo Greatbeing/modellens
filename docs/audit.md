@@ -127,7 +127,7 @@ router hook or a model-picker filter reads these keys:
 
 ### Offline evidence checks
 
-`doctor`, `explain`, `diff` and `demo` evaluate saved audits without discovery,
+`verify`, `explain`, `diff` and `demo` evaluate saved audits without discovery,
 credentials or network. Each recorded check is classified `pass`, `fail`,
 `thin` (fewer than `--min-samples`), `unknown` (unmeasured, undated, future
 timestamp, non-chat or blocked) or `stale` (older than `--max-age-hours`).

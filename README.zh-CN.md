@@ -53,7 +53,7 @@ ModelLens 测量列表仅仅宣称的东西。八项能力，共用一份历史�
 
 ## 60 秒上手
 
-**离线体验：** 在源码根目录运行 `python benchmarks/reproduce.py`，无需联网、网关或密钥，重算已发布数字；或运行 `python modellens.py demo` 评估随包附带的审计快照（214 个模型至少回答过一次，其中只有 201 个至少通过一次流式检查；全部 359 个模型均为小样本）。`doctor`、`explain` 和 `diff` 可检查任何保存的 `modellens/audit@1` 快照，不访问网络或凭据。
+**离线体验：** 在源码根目录运行 `python benchmarks/reproduce.py`，无需联网、网关或密钥，重算已发布数字；或运行 `python modellens.py demo` 评估随包附带的审计快照（214 个模型至少回答过一次，其中只有 201 个至少通过一次流式检查；全部 359 个模型均为小样本）。`verify`、`explain` 和 `diff` 可检查任何保存的 `modellens/audit@1` 快照，不访问网络或凭据。
 
 **检查自己的网关：** 替换示例地址，鉴权时预先设置环境变量 `GATEWAY_API_KEY`。第一段审计最多发出 3 次补全请求；第二段持续监控按需单独启动，会继续产生请求。
 
@@ -291,12 +291,12 @@ python3 modellens_proxy.py --config config.json --data history.json
 
 ```bash
 python modellens.py demo                                   # 随包快照，无需密钥
-python modellens.py doctor audit.json --require stream,tools --min-samples 5 --max-age-hours 6
+python modellens.py verify audit.json --require stream,tools --min-samples 5 --max-age-hours 6
 python modellens.py explain audit.json --model vendor/model --require stream
 python modellens.py diff before.json after.json --require stream --fail-on loss
 ```
 
-每项检查的状态为 `pass`、`fail`、`thin`、`unknown` 或 `stale`；未知检查不会通过。新审计带逐项 `checks.<name>`（`tested`、`passed`、`last`、`at`），按最近一次结果及时间判断。旧审计只有布尔或计数字段：最多证明曾观察到一次通过，不能证明最近一次或具体时间，因此新鲜度只能以快照的 `generated_at` 为界。支持 `--json`；`demo`、`doctor` 可用 `--html NEW_FILE` 写独立报告（从不覆盖已有文件）；四个命令都支持 `--fail-on empty|excluded`（`diff` 用 `--fail-on loss|change`）在 CI 中触发退出码 1，输入无效退出码 2。超过六小时的快照在 JSON 中标为 `snapshot_stale`，文本输出会多一行警告：资格判断是历史结果，不代表当前仍然健康。
+每项检查的状态为 `pass`、`fail`、`thin`、`unknown` 或 `stale`；未知检查不会通过。新审计带逐项 `checks.<name>`（`tested`、`passed`、`last`、`at`），按最近一次结果及时间判断。旧审计只有布尔或计数字段：最多证明曾观察到一次通过，不能证明最近一次或具体时间，因此新鲜度只能以快照的 `generated_at` 为界。支持 `--json`；`demo`、`verify` 可用 `--html NEW_FILE` 写独立报告（从不覆盖已有文件）；四个命令都支持 `--fail-on empty|excluded`（`diff` 用 `--fail-on loss|change`）在 CI 中触发退出码 1，输入无效退出码 2。超过六小时的快照在 JSON 中标为 `snapshot_stale`，文本输出会多一行警告：资格判断是历史结果，不代表当前仍然健康。
 
 完整列表：[docs/cli.md](docs/cli.md)。
 
@@ -314,7 +314,7 @@ python modellens.py diff before.json after.json --require stream --fail-on loss
 
 ## 状态与路线图
 
-今天已经可用：发现、探测（流式/TTFT、工具调用、JSON）、按证据评分、排名、可选必需检查的推荐、Markdown 和 JSON 报告、MCP stdio、CLI、路由代理（可选严格证据与显式 stale 回退）、`modellens-monitor`（自适应节奏、结构性失败退避、目录变化检测、来自 Magpie 使用日志的被动证据）、离线 `demo`/`doctor`/`explain`/`diff`、预算预检，以及 Open WebUI、LiteLLM 和 New API 集成。已发布的审计、公开 JSON API 和 shields 徽章在 [greatbeing.github.io/modellens](https://greatbeing.github.io/modellens/)。
+今天已经可用：发现、探测（流式/TTFT、工具调用、JSON）、按证据评分、排名、可选必需检查的推荐、Markdown 和 JSON 报告、MCP stdio、CLI、路由代理（可选严格证据与显式 stale 回退）、`modellens-monitor`（自适应节奏、结构性失败退避、目录变化检测、来自 Magpie 使用日志的被动证据）、离线 `demo`/`verify`/`explain`/`diff`、预算预检，以及 Open WebUI、LiteLLM 和 New API 集成。已发布的审计、公开 JSON API 和 shields 徽章在 [greatbeing.github.io/modellens](https://greatbeing.github.io/modellens/)。
 
 路线图：更多公共网关审计（需要密钥）、HuggingFace 数据集发布、更丰富的 New API 治理、覆盖更多网关。目前只支持 OpenAI 兼容的 `/v1/models`；Anthropic 和 Gemini 传输尚未实现。
 
