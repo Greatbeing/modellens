@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.6.0 - 2026-12-24
 
 ### Added
 - **`modellens analyze` — evidence from calls already paid for.** Mines a gateway
