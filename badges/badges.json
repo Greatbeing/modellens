@@ -1,5 +1,5 @@
 {
-  "ci": "success",
+  "ci": "pending",
   "ci_source": "github api",
   "downloads": {
     "last_day": 656,
@@ -11,5 +11,5 @@
   "models_alive_pct": 59.6,
   "package": "modellens-mcp",
   "schema": "modellens/badges@1",
-  "version": "0.8.2"
+  "version": "0.8.3"
 }
