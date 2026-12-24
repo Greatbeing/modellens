@@ -22,13 +22,13 @@
   ],
   "license": "MIT",
   "main": "./index.mjs",
-  "name": "modellens-mcp",
+  "name": "modellens",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/Greatbeing/modellens.git"
   },
   "type": "module",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "magpie": {
     "options": {
       "allow_probing": false,
