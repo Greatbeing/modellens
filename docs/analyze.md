@@ -47,3 +47,37 @@ real traffic.
 Evidence order, cheapest first: **log mining → shared evidence → audit
 probe (fills gaps) → just-in-time check at the decision point.** Probes are
 for what logs cannot see, not a substitute for reading them.
+
+## Usage-first state — `modellens analyze --state`
+
+Real traffic only, zero tokens. Five definitions, each with an explicit rule:
+
+| quantity | definition |
+|---|---|
+| **attempt** | one real (non-synthetic) request held against the model that served it (`provider/model`, never cut at a slash). Cancellations and client-side errors (bad request / non-chat) are **not** attempts. |
+| **success rate** | ok / attempts over the window, with its 95 % Wilson lower bound |
+| **latency** | TTFT (ms to first token) over successful attempts: p50/p95; total ms and decode tok/s are reported but not used for ranking |
+| **freshness** | hours since the newest attempt and newest success; older than `--fresh-hours` (default 24 h) is stale |
+| **sample size** | n = attempts in the window; n < `--min-evidence` (default 5) is `low_evidence` and never recommended |
+
+`state` — first matching rule wins:
+
+| state | rule |
+|---|---|
+| `unknown` | no usable attempt in the window |
+| `stale` | newest attempt older than the freshness horizon |
+| `low_evidence` | n < min-evidence |
+| `failing` | success rate < 0.50 |
+| `degraded` | 0.50 ≤ success rate < 0.95 |
+| `healthy` | success rate ≥ 0.95 |
+
+```bash
+modellens analyze ~/.config/magpie/usage.jsonl --state
+modellens analyze ~/.config/magpie/usage.jsonl --state --json   # modellens/usage@1
+modellens analyze ... --state --window-hours 24 --fresh-hours 24 --min-evidence 5
+```
+
+Synthetic rows (our own probes, `python-urllib`, `magpie` self-tests, source
+`probe`/`search`) are excluded first; a MCP/tool call row (no provider/model)
+is not a model and is dropped. The provider prefix is always kept, so a model
+whose own name contains a slash (`deepseek-ai/…`) still joins the catalogue.

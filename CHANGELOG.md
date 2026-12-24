@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.7.0 - 2026-12-24
+
+### Changed
+- **Usage-first evidence core in `modellens_analyze`.** `modellens analyze --state`
+  defines, from real traffic only (zero tokens): **state** (unknown / stale /
+  low_evidence / failing / degraded / healthy), **success rate** (ok / attempts,
+  with 95 % Wilson lower bound — cancellations and client errors are not
+  attempts), **latency** (TTFT p50/p95), **freshness** (hours since newest
+  attempt/success; stale past --fresh-hours) and **sample size** (n attempts;
+  below --min-evidence is low_evidence). `--window-hours`, `--fresh-hours`,
+  `--min-evidence`; JSON schema `modellens/usage@1`.
+- **`normalize()` now reads the real Magpie usage fields** `in` / `out` /
+  `cache_read` (prompt_tokens = in + cache_read) — speed/waste evidence was
+  empty on real logs before, because only OpenAI-style field names were read.
+- **One synthetic-row rule** (the monitor's `is_synthetic_usage`: python-urllib /
+  magpie / simple-launcher-executable, source probe/search, gateway kinds) is
+  used by analyze too — probe traffic no longer counts as real traffic
+  (was 14.8 % of "real" calls on the local log). MCP/tool-call rows (no
+  provider/model) are dropped instead of becoming model ids.
+- **Provider prefix is kept for slash model ids** (`provider/deepseek-ai/…`),
+  so `--catalog` coverage is no longer under-counted (was 9/25 matched).
+- Prompt-size strata and prefill use the total prompt (in + cache_read).
+
+512 tests pass.
+
 ## 0.6.0 - 2026-12-24
 
 ### Added

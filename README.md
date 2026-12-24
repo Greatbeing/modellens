@@ -6,9 +6,10 @@
 
 ### Know which models on your gateway actually answer.
 
-**Active liveness probing for OpenAI-compatible gateways.** Real completions,
-your own traffic as free evidence, and a live status any router, UI or agent
-can consume.
+**Usage-first evidence for OpenAI-compatible gateways.** Your gateway's own
+request log is the evidence: state, success rate, TTFT, freshness and sample
+size from real traffic — zero tokens. Probing is an optional, budgeted
+admission audit for models with no traffic.
 
 [![PyPI](https://greatbeing.github.io/modellens/badges/version.svg)](https://pypi.org/project/modellens-mcp/)
 [![downloads](https://greatbeing.github.io/modellens/badges/downloads.svg)](https://pypistats.org/packages/modellens-mcp)
@@ -88,6 +89,26 @@ calls wasted, whether your router picks well, which catalogue models have
 zero demand, and how fast models really are under your payloads — including
 **goodput** (successful output tokens over all wall time, failures counted),
 the only honest speed. Details: [docs/analyze.md](docs/analyze.md).
+
+### Usage-first state — `modellens analyze --state`
+
+Real traffic only; five definitions with explicit rules:
+
+| quantity | rule |
+|---|---|
+| attempt | a real (non-synthetic) request held against the served model; user cancellations and client errors are not attempts |
+| success rate | ok / attempts, with its 95 % Wilson lower bound |
+| latency | TTFT p50/p95 over successful attempts (total ms is reported, not ranked) |
+| freshness | hours since newest attempt / newest success; stale past `--fresh-hours` |
+| sample size | n = attempts; below `--min-evidence` (5) is `low_evidence` |
+
+`state`: unknown → stale → low_evidence → failing (<50 %) → degraded (50–95 %) → healthy (≥95 %).
+
+```bash
+modellens analyze ~/.config/magpie/usage.jsonl --state
+```
+
+
 
 ## 60-second start
 

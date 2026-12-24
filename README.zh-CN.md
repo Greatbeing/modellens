@@ -6,7 +6,7 @@
 
 ### 看清网关里哪些模型真的能用。
 
-**面向 OpenAI 兼容网关的主动探活层。** 真实补全、把你自己的流量当成免费证据，并输出一份路由、界面和 Agent 都能信任的实时状态。
+**面向 OpenAI 兼容网关的 usage-first 证据层。** 以网关自己的请求日志为证据：从真实流量得出状态、成功率、TTFT、新鲜度、样本量——零 token。探针只是可选、有预算的准入审计。
 
 [![PyPI](https://greatbeing.github.io/modellens/badges/version.svg)](https://pypi.org/project/modellens-mcp/)
 [![downloads](https://greatbeing.github.io/modellens/badges/downloads.svg)](https://pypistats.org/packages/modellens-mcp)
