@@ -72,6 +72,7 @@
       <nav class="nav" id="primary-nav" aria-label="Primary">
         <a href="#features">Features</a>
         <a href="#how">How it works</a>
+        <a href="#doctor">Doctor</a>
         <a href="#evidence">Evidence</a>
         <a href="#live">Live data</a>
         <a href="#quickstart">Quickstart</a>
@@ -252,7 +253,7 @@
             <span class="pulse-dot small" aria-hidden="true"></span>
             <span>One definition set for every gateway</span>
             <code>modellens checkup &lt;log&gt;</code>
-            <span class="flow-store-meta">zero tokens · read-only · 525 tests</span>
+            <span class="flow-store-meta">zero tokens · read-only · 529 tests</span>
           </div>
           <div class="flow-options">
             <a class="flow-option" href="https://github.com/Greatbeing/modellens/blob/main/docs/checkup.md" target="_blank" rel="noopener">
@@ -265,6 +266,50 @@
               <strong>Audit</strong>
               <span>A budgeted admission probe for when there is no log to read.</span>
             </a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="doctor">
+      <div class="wrap">
+        <div class="doctor-grid reveal">
+          <div>
+            <span class="kicker">ModelLens Doctor</span>
+            <h2>A health report<br><span class="grad">anyone can read.</span></h2>
+            <p class="doctor-copy">No scoring jargon. Four plain numbers, what needs attention and what to do next — from the audit snapshot you already have.</p>
+            <ul class="doctor-points">
+              <li><strong>Four numbers</strong> — advertised, responded, passed streaming, failed chat attempts.</li>
+              <li><strong>Attention required</strong> — quota, payment, responders without a stream check, and the other failure classes.</li>
+              <li><strong>Recommendations</strong> — what to check first, in plain words.</li>
+            </ul>
+            <p class="doctor-links"><a class="text-link" href="https://github.com/Greatbeing/modellens/blob/main/docs/doctor.md" target="_blank" rel="noopener">doctor docs <span class="ext" aria-hidden="true">↗</span></a></p>
+          </div>
+          <div class="terminal" aria-label="Example doctor output">
+            <div class="terminal-bar">
+              <span class="terminal-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+              <span class="terminal-title">modellens doctor audit.json</span>
+              <span class="terminal-tag">real output</span>
+            </div>
+            <pre class="terminal-body"><code><span class="t-dim">$</span> modellens doctor audit.json
+
+<span class="t-cyan">ModelLens Gateway Health Report</span>
+
+359 models advertised
+214 models responded
+201 models passed streaming
+145 models failed both chat attempts
+
+<span class="t-amber">Attention required:</span>
+  <span class="t-amber">27</span> quota or rate-limit failures
+  <span class="t-amber">25</span> payment-required failures
+  <span class="t-amber">13</span> responders without a successful stream check
+
+<span class="t-green">Recommendations:</span>
+  Review provider quotas
+  Recheck affected channels
+  Verify streaming before enabling stream-only clients</code></pre>
+            <div class="terminal-foot"><span class="pulse-dot small" aria-hidden="true"></span> zero tokens · reads a saved audit snapshot · a snapshot, not an SLA</div>
           </div>
         </div>
       </div>
@@ -469,7 +514,7 @@ modellens checkup &lt;log&gt; --compare before.json</code></pre></div>
             <a class="btn btn-ghost btn-lg" href="https://github.com/Greatbeing/modellens" target="_blank" rel="noopener">Star on GitHub</a>
           </div>
           <div class="final-meta">
-            <span>Python 3.9+</span><span>Zero dependencies</span><span>525 tests</span><span>MIT licensed</span>
+            <span>Python 3.9+</span><span>Zero dependencies</span><span>529 tests</span><span>MIT licensed</span>
           </div>
         </div>
       </div>
