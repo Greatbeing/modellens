@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.8.3 - 2026-12-24
+
+### Added
+- **Published usage report**: `audits/usage-2026-12-24.md` + `.json` (schema
+  `modellens/usage-report@1` = `modellens/usage@1` + `modellens/analyze@1`) —
+  24 h of one local Magpie gateway's real traffic, aggregates only: 12 models
+  with attempts, 1,727 attempts, 92.8 % success, healthy 4 / degraded 4 /
+  low_evidence 3 / unknown 1; failure attribution, waste, demand, speed.
+  Linked from README; `audits/README.md` explains the snapshots.
+- `render_markdown` is None-safe for a model whose attempts are 0 (all
+  observations cancelled): prints "-" instead of crashing; +1 regression test.
+
+514 tests pass.
+
 ## 0.8.2 - 2026-12-24
 
 ### Fixed

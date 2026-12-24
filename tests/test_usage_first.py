@@ -128,3 +128,15 @@ class SuccessDefinitionConsistencyTest(unittest.TestCase):
         self.assertEqual(rep["totals"]["attempts"], 8)
         self.assertEqual(rep["totals"]["success_rate"], 1.0)
         self.assertEqual(rep["totals"]["cancelled"], 2)
+
+class RenderWithZeroAttemptsTest(unittest.TestCase):
+    def test_render_handles_a_model_whose_observations_were_all_cancelled(self):
+        # attempt-based denominator can be 0 for a model: rendering must say "-",
+        # not crash on a None success_rate (found while publishing the usage report).
+        import modellens_analyze as A
+        rows = [magpie(status=499, stop="cancel") for _ in range(3)]
+        rep = A.analyze(rows)
+        self.assertEqual(rep["by_model"]["prov/m"]["n"], 0)
+        self.assertIsNone(rep["by_model"]["prov/m"]["success_rate"])
+        text = A.render_markdown(rep)
+        self.assertIn("prov/m", text)

@@ -126,6 +126,11 @@ Real traffic only; five definitions with explicit rules:
 modellens analyze ~/.config/magpie/usage.jsonl --state
 ```
 
+**Published example (2026-12-24):** [audits/usage-2026-12-24.md](audits/usage-2026-12-24.md) —
+24 h of one local Magpie gateway's real traffic: 12 models with attempts, 1,727 attempts,
+92.8 % success, states healthy 4 / degraded 4 / low_evidence 3 / unknown 1. Machine-readable:
+[usage-2026-12-24.json](audits/usage-2026-12-24.json) (`modellens/usage-report@1`).
+
 
 
 ## 60-second start

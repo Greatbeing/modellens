@@ -1,0 +1,1374 @@
+{
+  "schema": "modellens/usage-report@1",
+  "generated_at": "2026-12-24T08:37:27Z",
+  "source": {
+    "what": "one local Magpie gateway (OpenAI-compatible router), its own usage.jsonl",
+    "window": "last 24h for state and analysis",
+    "privacy": "aggregates only — no raw rows, prompts, keys or accounts",
+    "method": "modellens analyze --state; modellens analyze --since-hours 24 (zero tokens)",
+    "version": "modellens 0.8.2"
+  },
+  "state": {
+    "schema": "modellens/usage@1",
+    "generated_at": "2026-12-24T08:37:27Z",
+    "window_hours": 24.0,
+    "fresh_hours": 24.0,
+    "min_evidence": 5,
+    "synthetic_rows_excluded": 18068,
+    "totals": {
+      "models": 12,
+      "attempts": 1727,
+      "success": 1602,
+      "success_rate": 0.9276,
+      "states": {
+        "healthy": 4,
+        "degraded": 4,
+        "low_evidence": 3,
+        "unknown": 1
+      }
+    },
+    "definitions": {
+      "attempt": "one real (non-synthetic) request held against the served model; user cancellations and client-side errors are excluded",
+      "success_rate": "ok / attempts over the window, with its 95% Wilson lower bound",
+      "latency": "TTFT (ms to first token) p50/p95 over successful attempts",
+      "freshness": "hours since the newest attempt / newest success; older than 24.0h is stale",
+      "sample_size": "n = attempts in the window; n < 5 is low_evidence"
+    },
+    "models": [
+      {
+        "id": "workbuddy-ai/deepseek-v4.1-flash",
+        "state": "healthy",
+        "n": 278,
+        "ok": 276,
+        "success_rate": 0.9928,
+        "wilson_lb": 0.9742,
+        "low_evidence": false,
+        "ttft_p50_ms": 3398,
+        "ttft_p95_ms": 8108,
+        "ms_p50_ms": 6828,
+        "ms_p95_ms": 19914,
+        "decode_tokens_per_s_p50": 299.9,
+        "age_hours": 6.43,
+        "success_age_hours": 6.44,
+        "failures": {
+          "rate_limit": 2
+        },
+        "layers": {
+          "provider_quota": 2
+        },
+        "cancelled": 0,
+        "client_errors": 0
+      },
+      {
+        "id": "trae-cn/deepseek-v4.1-flash",
+        "state": "healthy",
+        "n": 92,
+        "ok": 90,
+        "success_rate": 0.9783,
+        "wilson_lb": 0.9242,
+        "low_evidence": false,
+        "ttft_p50_ms": 2908,
+        "ttft_p95_ms": 10189,
+        "ms_p50_ms": 18122,
+        "ms_p95_ms": 38022,
+        "decode_tokens_per_s_p50": 32.5,
+        "age_hours": 7.97,
+        "success_age_hours": 7.97,
+        "failures": {
+          "rate_limit": 2
+        },
+        "layers": {
+          "provider_quota": 2
+        },
+        "cancelled": 0,
+        "client_errors": 0
+      },
+      {
+        "id": "opencode-zen-free/deepseek-v4.1-flash-free",
+        "state": "healthy",
+        "n": 78,
+        "ok": 76,
+        "success_rate": 0.9744,
+        "wilson_lb": 0.9112,
+        "low_evidence": false,
+        "ttft_p50_ms": 3705,
+        "ttft_p95_ms": 6826,
+        "ms_p50_ms": 6976,
+        "ms_p95_ms": 35458,
+        "decode_tokens_per_s_p50": 159.9,
+        "age_hours": 6.17,
+        "success_age_hours": 6.17,
+        "failures": {
+          "rate_limit": 2
+        },
+        "layers": {
+          "provider_quota": 2
+        },
+        "cancelled": 0,
+        "client_errors": 0
+      },
+      {
+        "id": "workbuddy/hy4flash-free",
+        "state": "healthy",
+        "n": 20,
+        "ok": 20,
+        "success_rate": 1.0,
+        "wilson_lb": 0.8389,
+        "low_evidence": false,
+        "ttft_p50_ms": 8448,
+        "ttft_p95_ms": 33346,
+        "ms_p50_ms": 10060,
+        "ms_p95_ms": 42349,
+        "decode_tokens_per_s_p50": 231.8,
+        "age_hours": 8.35,
+        "success_age_hours": 8.35,
+        "failures": {},
+        "layers": {},
+        "cancelled": 0,
+        "client_errors": 0
+      },
+      {
+        "id": "opendesign-go/deepseek-v4.1-flash-1214",
+        "state": "degraded",
+        "n": 1151,
+        "ok": 1072,
+        "success_rate": 0.9314,
+        "wilson_lb": 0.9153,
+        "low_evidence": false,
+        "ttft_p50_ms": 7568,
+        "ttft_p95_ms": 27088,
+        "ms_p50_ms": 12397,
+        "ms_p95_ms": 50032,
+        "decode_tokens_per_s_p50": 234.9,
+        "age_hours": 0.01,
+        "success_age_hours": 0.01,
+        "failures": {
+          "upstream_5xx": 73,
+          "unknown": 4,
+          "timeout": 2
+        },
+        "layers": {
+          "upstream": 75,
+          "unknown": 4
+        },
+        "cancelled": 32,
+        "client_errors": 0
+      },
+      {
+        "id": "radeon-cloud/DeepSeek-V4.1-Flash",
+        "state": "degraded",
+        "n": 58,
+        "ok": 42,
+        "success_rate": 0.7241,
+        "wilson_lb": 0.598,
+        "low_evidence": false,
+        "ttft_p50_ms": 17884,
+        "ttft_p95_ms": 55667,
+        "ms_p50_ms": 33868,
+        "ms_p95_ms": 207957,
+        "decode_tokens_per_s_p50": 37.0,
+        "age_hours": 6.36,
+        "success_age_hours": 6.36,
+        "failures": {
+          "permission": 8,
+          "quota": 6,
+          "upstream_5xx": 2
+        },
+        "layers": {
+          "provider_account": 8,
+          "provider_quota": 6,
+          "upstream": 2
+        },
+        "cancelled": 1,
+        "client_errors": 0
+      },
+      {
+        "id": "sensenova-token-plan/deepseek-flash",
+        "state": "degraded",
+        "n": 29,
+        "ok": 16,
+        "success_rate": 0.5517,
+        "wilson_lb": 0.3755,
+        "low_evidence": false,
+        "ttft_p50_ms": 5020,
+        "ttft_p95_ms": 40297,
+        "ms_p50_ms": 7612,
+        "ms_p95_ms": 48642,
+        "decode_tokens_per_s_p50": 238.2,
+        "age_hours": 6.21,
+        "success_age_hours": 6.43,
+        "failures": {
+          "rate_limit": 13
+        },
+        "layers": {
+          "provider_quota": 13
+        },
+        "cancelled": 0,
+        "client_errors": 0
+      },
+      {
+        "id": "modelscope-ai/deepseek-ai/DeepSeek-V4.1-Flash-1214",
+        "state": "degraded",
+        "n": 15,
+        "ok": 9,
+        "success_rate": 0.6,
+        "wilson_lb": 0.3575,
+        "low_evidence": false,
+        "ttft_p50_ms": 9750,
+        "ttft_p95_ms": 49679,
+        "ms_p50_ms": 29007,
+        "ms_p95_ms": 51033,
+        "decode_tokens_per_s_p50": 204.7,
+        "age_hours": 20.07,
+        "success_age_hours": 20.13,
+        "failures": {
+          "quota": 6
+        },
+        "layers": {
+          "provider_quota": 6
+        },
+        "cancelled": 1,
+        "client_errors": 0
+      },
+      {
+        "id": "grok/grok-4.7",
+        "state": "low_evidence",
+        "n": 2,
+        "ok": 1,
+        "success_rate": 0.5,
+        "wilson_lb": 0.0945,
+        "low_evidence": true,
+        "ttft_p50_ms": null,
+        "ttft_p95_ms": null,
+        "ms_p50_ms": 2295,
+        "ms_p95_ms": 2295,
+        "decode_tokens_per_s_p50": null,
+        "age_hours": 6.0,
+        "success_age_hours": 6.0,
+        "failures": {
+          "unknown": 1
+        },
+        "layers": {
+          "unknown": 1
+        },
+        "cancelled": 0,
+        "client_errors": 0
+      },
+      {
+        "id": "modelscope/deepseek-ai/DeepSeek-V4.1-Flash-1214",
+        "state": "low_evidence",
+        "n": 2,
+        "ok": 0,
+        "success_rate": 0.0,
+        "wilson_lb": 0.0,
+        "low_evidence": true,
+        "ttft_p50_ms": null,
+        "ttft_p95_ms": null,
+        "ms_p50_ms": null,
+        "ms_p95_ms": null,
+        "decode_tokens_per_s_p50": null,
+        "age_hours": 21.23,
+        "success_age_hours": null,
+        "failures": {
+          "arrearage": 2
+        },
+        "layers": {
+          "provider_account": 2
+        },
+        "cancelled": 0,
+        "client_errors": 0
+      },
+      {
+        "id": "nvidia/stepfun-ai/step-5-preview",
+        "state": "low_evidence",
+        "n": 2,
+        "ok": 0,
+        "success_rate": 0.0,
+        "wilson_lb": 0.0,
+        "low_evidence": true,
+        "ttft_p50_ms": null,
+        "ttft_p95_ms": null,
+        "ms_p50_ms": null,
+        "ms_p95_ms": null,
+        "decode_tokens_per_s_p50": null,
+        "age_hours": 8.39,
+        "success_age_hours": null,
+        "failures": {
+          "upstream_5xx": 2
+        },
+        "layers": {
+          "upstream": 2
+        },
+        "cancelled": 2,
+        "client_errors": 0
+      },
+      {
+        "id": "arena/claude-sonnet-5-6",
+        "state": "unknown",
+        "n": 0,
+        "ok": 0,
+        "success_rate": null,
+        "wilson_lb": 0.0,
+        "low_evidence": true,
+        "ttft_p50_ms": null,
+        "ttft_p95_ms": null,
+        "ms_p50_ms": null,
+        "ms_p95_ms": null,
+        "decode_tokens_per_s_p50": null,
+        "age_hours": 23.99,
+        "success_age_hours": null,
+        "failures": {},
+        "layers": {},
+        "cancelled": 0,
+        "client_errors": 2
+      }
+    ],
+    "model_count": 12,
+    "stale_models": [
+      {
+        "id": "arena/gpt-6.3-astra",
+        "state": "stale",
+        "age_hours": 24.17
+      },
+      {
+        "id": "nvidia/qwen/qwen4-35b-a3b",
+        "state": "stale",
+        "age_hours": 25.58
+      },
+      {
+        "id": "radeon-cloud/Qwen3.8-Flash-Next",
+        "state": "stale",
+        "age_hours": 27.71
+      },
+      {
+        "id": "intern-inkstone/deepseek-v4.1-flash-1214",
+        "state": "stale",
+        "age_hours": 29.42
+      },
+      {
+        "id": "trae-cn/kimi-k3.2-flash",
+        "state": "stale",
+        "age_hours": 41.79
+      },
+      {
+        "id": "zed/gpt-6-luna",
+        "state": "stale",
+        "age_hours": 46.63
+      },
+      {
+        "id": "sensenova-token-plan/sensenova-6.9-flash",
+        "state": "stale",
+        "age_hours": 53.87
+      },
+      {
+        "id": "sensenova-ai/sensenova-6.9-flash",
+        "state": "stale",
+        "age_hours": 53.89
+      },
+      {
+        "id": "radeon-cloud/Qwen3.8-27B",
+        "state": "stale",
+        "age_hours": 56.57
+      },
+      {
+        "id": "radeon-cloud/Qwen4-35B-A3B",
+        "state": "stale",
+        "age_hours": 56.61
+      },
+      {
+        "id": "workbuddy-ai/hy4flash-free",
+        "state": "stale",
+        "age_hours": 56.62
+      },
+      {
+        "id": "modelscope-ai/stepfun-ai/Step-5-Preview",
+        "state": "stale",
+        "age_hours": 69.21
+      },
+      {
+        "id": "modelscope-ai/Qwen-Ambassador/Qwen4-Max",
+        "state": "stale",
+        "age_hours": 69.26
+      },
+      {
+        "id": "sensenova-token-plan/sensenova-u1.6-lite",
+        "state": "stale",
+        "age_hours": 79.5
+      },
+      {
+        "id": "modelscope-ai/Qwen/Qwen4-35B-A3B",
+        "state": "stale",
+        "age_hours": 80.37
+      }
+    ],
+    "stale_model_count": 187,
+    "picks": {
+      "reliable": "workbuddy-ai/deepseek-v4.1-flash",
+      "fastest": "trae-cn/deepseek-v4.1-flash"
+    },
+    "unparseable_rows": 2161
+  },
+  "analysis": {
+    "schema": "modellens/analyze@1",
+    "generated_at": "2026-12-24T08:39:36Z",
+    "window": {
+      "rows": 1770,
+      "synthetic_rows_excluded": 4021,
+      "from": "2026-12-23T08:39:46Z",
+      "to": "2026-12-24T08:39:24Z"
+    },
+    "totals": {
+      "calls": 1770,
+      "attempts": 1734,
+      "success": 1609,
+      "success_rate": 0.9279,
+      "failures": 125,
+      "cancelled": 36
+    },
+    "failure_attribution": {
+      "by_class": {
+        "upstream_5xx": 77,
+        "rate_limit": 19,
+        "quota": 12,
+        "permission": 8,
+        "unknown": 5,
+        "arrearage": 2,
+        "timeout": 2
+      },
+      "by_layer": {
+        "upstream": 79,
+        "provider_quota": 31,
+        "provider_account": 10,
+        "unknown": 5
+      },
+      "layer_actions": {
+        "provider_quota": "quota is the binding constraint: shift traffic, wait for reset, or buy capacity; probing more only burns what is left",
+        "upstream": "upstream capacity/instability: failover and backoff, re-check after the burst",
+        "provider_account": "fix the provider account (top up / rotate credential); do not prune models for this",
+        "unknown": "unclassified failures: inspect raw error text before acting"
+      }
+    },
+    "by_provider": {
+      "opendesign-go": {
+        "n": 1158,
+        "ok": 1079,
+        "success_rate": 0.9318,
+        "wilson_lb": 0.9158,
+        "latency_p50_ms": 12383,
+        "latency_p95_ms": 50032,
+        "ttft_p50_ms": 7572,
+        "failures": 79,
+        "cancelled": 32,
+        "waste_ms": 1483879,
+        "waste_tokens": 60532,
+        "failure_classes": {
+          "upstream_5xx": 73,
+          "unknown": 4,
+          "timeout": 2
+        },
+        "ttft_p95_ms": 27088,
+        "tail_ratio_p95_p50": 4.04,
+        "decode_tokens_per_s_p50": 235.1,
+        "e2e_tokens_per_s_p50": 51.8,
+        "prefill_tokens_per_s_p50": 54827,
+        "goodput_tokens_per_s": 44.6,
+        "speed_samples": 1078
+      },
+      "workbuddy-ai": {
+        "n": 278,
+        "ok": 276,
+        "success_rate": 0.9928,
+        "wilson_lb": 0.9742,
+        "latency_p50_ms": 6828,
+        "latency_p95_ms": 19914,
+        "ttft_p50_ms": 3398,
+        "failures": 2,
+        "cancelled": 0,
+        "waste_ms": 3033,
+        "waste_tokens": 0,
+        "failure_classes": {
+          "rate_limit": 2
+        },
+        "ttft_p95_ms": 8108,
+        "tail_ratio_p95_p50": 2.92,
+        "decode_tokens_per_s_p50": 299.9,
+        "e2e_tokens_per_s_p50": 97.7,
+        "prefill_tokens_per_s_p50": 88545,
+        "goodput_tokens_per_s": 125.2,
+        "speed_samples": 276
+      },
+      "trae-cn": {
+        "n": 92,
+        "ok": 90,
+        "success_rate": 0.9783,
+        "wilson_lb": 0.9242,
+        "latency_p50_ms": 18122,
+        "latency_p95_ms": 38022,
+        "ttft_p50_ms": 2908,
+        "failures": 2,
+        "cancelled": 0,
+        "waste_ms": 14394,
+        "waste_tokens": 0,
+        "failure_classes": {
+          "rate_limit": 2
+        },
+        "ttft_p95_ms": 10189,
+        "tail_ratio_p95_p50": 2.1,
+        "decode_tokens_per_s_p50": 32.5,
+        "e2e_tokens_per_s_p50": 24.8,
+        "prefill_tokens_per_s_p50": 61481,
+        "goodput_tokens_per_s": 51.6,
+        "speed_samples": 90
+      },
+      "opencode-zen-free": {
+        "n": 78,
+        "ok": 76,
+        "success_rate": 0.9744,
+        "wilson_lb": 0.9112,
+        "latency_p50_ms": 6976,
+        "latency_p95_ms": 35458,
+        "ttft_p50_ms": 3705,
+        "failures": 2,
+        "cancelled": 0,
+        "waste_ms": 2582,
+        "waste_tokens": 0,
+        "failure_classes": {
+          "rate_limit": 2
+        },
+        "ttft_p95_ms": 6826,
+        "tail_ratio_p95_p50": 5.08,
+        "decode_tokens_per_s_p50": 159.9,
+        "e2e_tokens_per_s_p50": 73.5,
+        "prefill_tokens_per_s_p50": 23773,
+        "goodput_tokens_per_s": 94.2,
+        "speed_samples": 75
+      },
+      "radeon-cloud": {
+        "n": 58,
+        "ok": 42,
+        "success_rate": 0.7241,
+        "wilson_lb": 0.598,
+        "latency_p50_ms": 33868,
+        "latency_p95_ms": 207957,
+        "ttft_p50_ms": 17884,
+        "failures": 16,
+        "cancelled": 1,
+        "waste_ms": 224759,
+        "waste_tokens": 0,
+        "failure_classes": {
+          "permission": 8,
+          "quota": 6,
+          "upstream_5xx": 2
+        },
+        "ttft_p95_ms": 55667,
+        "tail_ratio_p95_p50": 6.14,
+        "decode_tokens_per_s_p50": 37.0,
+        "e2e_tokens_per_s_p50": 14.4,
+        "prefill_tokens_per_s_p50": 22153,
+        "goodput_tokens_per_s": 15.2,
+        "speed_samples": 42
+      },
+      "sensenova-token-plan": {
+        "n": 29,
+        "ok": 16,
+        "success_rate": 0.5517,
+        "wilson_lb": 0.3755,
+        "latency_p50_ms": 7612,
+        "latency_p95_ms": 48642,
+        "ttft_p50_ms": 5020,
+        "failures": 13,
+        "cancelled": 0,
+        "waste_ms": 16012,
+        "waste_tokens": 0,
+        "failure_classes": {
+          "rate_limit": 13
+        },
+        "ttft_p95_ms": 40297,
+        "tail_ratio_p95_p50": 6.39,
+        "decode_tokens_per_s_p50": 238.2,
+        "e2e_tokens_per_s_p50": 32.7,
+        "prefill_tokens_per_s_p50": 84648,
+        "goodput_tokens_per_s": 45.7,
+        "speed_samples": 16
+      },
+      "workbuddy": {
+        "n": 20,
+        "ok": 20,
+        "success_rate": 1.0,
+        "wilson_lb": 0.8389,
+        "latency_p50_ms": 10060,
+        "latency_p95_ms": 42349,
+        "ttft_p50_ms": 8448,
+        "failures": 0,
+        "cancelled": 0,
+        "waste_ms": 0,
+        "waste_tokens": null,
+        "failure_classes": {},
+        "ttft_p95_ms": 33346,
+        "tail_ratio_p95_p50": 4.21,
+        "decode_tokens_per_s_p50": 231.8,
+        "e2e_tokens_per_s_p50": 29.8,
+        "prefill_tokens_per_s_p50": 97948,
+        "goodput_tokens_per_s": 64.8,
+        "speed_samples": 20
+      },
+      "modelscope-ai": {
+        "n": 15,
+        "ok": 9,
+        "success_rate": 0.6,
+        "wilson_lb": 0.3575,
+        "latency_p50_ms": 29007,
+        "latency_p95_ms": 51033,
+        "ttft_p50_ms": 9750,
+        "failures": 6,
+        "cancelled": 1,
+        "waste_ms": 48511,
+        "waste_tokens": 0,
+        "failure_classes": {
+          "quota": 6
+        },
+        "ttft_p95_ms": 49679,
+        "tail_ratio_p95_p50": 1.76,
+        "decode_tokens_per_s_p50": 204.7,
+        "e2e_tokens_per_s_p50": 78.1,
+        "prefill_tokens_per_s_p50": 41423,
+        "goodput_tokens_per_s": 62.2,
+        "speed_samples": 9
+      },
+      "modelscope": {
+        "n": 2,
+        "ok": 0,
+        "success_rate": 0.0,
+        "wilson_lb": 0.0,
+        "latency_p50_ms": null,
+        "latency_p95_ms": null,
+        "ttft_p50_ms": null,
+        "failures": 2,
+        "cancelled": 0,
+        "waste_ms": 3699,
+        "waste_tokens": 0,
+        "failure_classes": {
+          "arrearage": 2
+        },
+        "ttft_p95_ms": null,
+        "tail_ratio_p95_p50": null,
+        "decode_tokens_per_s_p50": null,
+        "e2e_tokens_per_s_p50": null,
+        "prefill_tokens_per_s_p50": null,
+        "goodput_tokens_per_s": null,
+        "speed_samples": 0
+      },
+      "nvidia": {
+        "n": 2,
+        "ok": 0,
+        "success_rate": 0.0,
+        "wilson_lb": 0.0,
+        "latency_p50_ms": null,
+        "latency_p95_ms": null,
+        "ttft_p50_ms": null,
+        "failures": 2,
+        "cancelled": 2,
+        "waste_ms": 120015,
+        "waste_tokens": 0,
+        "failure_classes": {
+          "upstream_5xx": 2
+        },
+        "ttft_p95_ms": null,
+        "tail_ratio_p95_p50": null,
+        "decode_tokens_per_s_p50": null,
+        "e2e_tokens_per_s_p50": null,
+        "prefill_tokens_per_s_p50": null,
+        "goodput_tokens_per_s": null,
+        "speed_samples": 0
+      },
+      "grok": {
+        "n": 2,
+        "ok": 1,
+        "success_rate": 0.5,
+        "wilson_lb": 0.0945,
+        "latency_p50_ms": 2295,
+        "latency_p95_ms": 2295,
+        "ttft_p50_ms": null,
+        "failures": 1,
+        "cancelled": 0,
+        "waste_ms": 2338,
+        "waste_tokens": 0,
+        "failure_classes": {
+          "unknown": 1
+        },
+        "ttft_p95_ms": null,
+        "tail_ratio_p95_p50": 1.0,
+        "decode_tokens_per_s_p50": null,
+        "e2e_tokens_per_s_p50": 23.5,
+        "prefill_tokens_per_s_p50": null,
+        "goodput_tokens_per_s": 11.7,
+        "speed_samples": 0
+      }
+    },
+    "by_model": {
+      "opendesign-go/deepseek-v4.1-flash-1214": {
+        "n": 1158,
+        "ok": 1079,
+        "success_rate": 0.9318,
+        "wilson_lb": 0.9158,
+        "latency_p50_ms": 12383,
+        "latency_p95_ms": 50032,
+        "ttft_p50_ms": 7572,
+        "failures": 79,
+        "cancelled": 32,
+        "waste_ms": 1483879,
+        "waste_tokens": 60532,
+        "failure_classes": {
+          "upstream_5xx": 73,
+          "unknown": 4,
+          "timeout": 2
+        },
+        "ttft_p95_ms": 27088,
+        "tail_ratio_p95_p50": 4.04,
+        "decode_tokens_per_s_p50": 235.1,
+        "e2e_tokens_per_s_p50": 51.8,
+        "prefill_tokens_per_s_p50": 54827,
+        "goodput_tokens_per_s": 44.6,
+        "speed_samples": 1078
+      },
+      "workbuddy-ai/deepseek-v4.1-flash": {
+        "n": 278,
+        "ok": 276,
+        "success_rate": 0.9928,
+        "wilson_lb": 0.9742,
+        "latency_p50_ms": 6828,
+        "latency_p95_ms": 19914,
+        "ttft_p50_ms": 3398,
+        "failures": 2,
+        "cancelled": 0,
+        "waste_ms": 3033,
+        "waste_tokens": 0,
+        "failure_classes": {
+          "rate_limit": 2
+        },
+        "ttft_p95_ms": 8108,
+        "tail_ratio_p95_p50": 2.92,
+        "decode_tokens_per_s_p50": 299.9,
+        "e2e_tokens_per_s_p50": 97.7,
+        "prefill_tokens_per_s_p50": 88545,
+        "goodput_tokens_per_s": 125.2,
+        "speed_samples": 276
+      },
+      "trae-cn/deepseek-v4.1-flash": {
+        "n": 92,
+        "ok": 90,
+        "success_rate": 0.9783,
+        "wilson_lb": 0.9242,
+        "latency_p50_ms": 18122,
+        "latency_p95_ms": 38022,
+        "ttft_p50_ms": 2908,
+        "failures": 2,
+        "cancelled": 0,
+        "waste_ms": 14394,
+        "waste_tokens": 0,
+        "failure_classes": {
+          "rate_limit": 2
+        },
+        "ttft_p95_ms": 10189,
+        "tail_ratio_p95_p50": 2.1,
+        "decode_tokens_per_s_p50": 32.5,
+        "e2e_tokens_per_s_p50": 24.8,
+        "prefill_tokens_per_s_p50": 61481,
+        "goodput_tokens_per_s": 51.6,
+        "speed_samples": 90
+      },
+      "opencode-zen-free/deepseek-v4.1-flash-free": {
+        "n": 78,
+        "ok": 76,
+        "success_rate": 0.9744,
+        "wilson_lb": 0.9112,
+        "latency_p50_ms": 6976,
+        "latency_p95_ms": 35458,
+        "ttft_p50_ms": 3705,
+        "failures": 2,
+        "cancelled": 0,
+        "waste_ms": 2582,
+        "waste_tokens": 0,
+        "failure_classes": {
+          "rate_limit": 2
+        },
+        "ttft_p95_ms": 6826,
+        "tail_ratio_p95_p50": 5.08,
+        "decode_tokens_per_s_p50": 159.9,
+        "e2e_tokens_per_s_p50": 73.5,
+        "prefill_tokens_per_s_p50": 23773,
+        "goodput_tokens_per_s": 94.2,
+        "speed_samples": 75
+      },
+      "radeon-cloud/DeepSeek-V4.1-Flash": {
+        "n": 58,
+        "ok": 42,
+        "success_rate": 0.7241,
+        "wilson_lb": 0.598,
+        "latency_p50_ms": 33868,
+        "latency_p95_ms": 207957,
+        "ttft_p50_ms": 17884,
+        "failures": 16,
+        "cancelled": 1,
+        "waste_ms": 224759,
+        "waste_tokens": 0,
+        "failure_classes": {
+          "permission": 8,
+          "quota": 6,
+          "upstream_5xx": 2
+        },
+        "ttft_p95_ms": 55667,
+        "tail_ratio_p95_p50": 6.14,
+        "decode_tokens_per_s_p50": 37.0,
+        "e2e_tokens_per_s_p50": 14.4,
+        "prefill_tokens_per_s_p50": 22153,
+        "goodput_tokens_per_s": 15.2,
+        "speed_samples": 42
+      },
+      "sensenova-token-plan/deepseek-flash": {
+        "n": 29,
+        "ok": 16,
+        "success_rate": 0.5517,
+        "wilson_lb": 0.3755,
+        "latency_p50_ms": 7612,
+        "latency_p95_ms": 48642,
+        "ttft_p50_ms": 5020,
+        "failures": 13,
+        "cancelled": 0,
+        "waste_ms": 16012,
+        "waste_tokens": 0,
+        "failure_classes": {
+          "rate_limit": 13
+        },
+        "ttft_p95_ms": 40297,
+        "tail_ratio_p95_p50": 6.39,
+        "decode_tokens_per_s_p50": 238.2,
+        "e2e_tokens_per_s_p50": 32.7,
+        "prefill_tokens_per_s_p50": 84648,
+        "goodput_tokens_per_s": 45.7,
+        "speed_samples": 16
+      },
+      "workbuddy/hy4flash-free": {
+        "n": 20,
+        "ok": 20,
+        "success_rate": 1.0,
+        "wilson_lb": 0.8389,
+        "latency_p50_ms": 10060,
+        "latency_p95_ms": 42349,
+        "ttft_p50_ms": 8448,
+        "failures": 0,
+        "cancelled": 0,
+        "waste_ms": 0,
+        "waste_tokens": null,
+        "failure_classes": {},
+        "ttft_p95_ms": 33346,
+        "tail_ratio_p95_p50": 4.21,
+        "decode_tokens_per_s_p50": 231.8,
+        "e2e_tokens_per_s_p50": 29.8,
+        "prefill_tokens_per_s_p50": 97948,
+        "goodput_tokens_per_s": 64.8,
+        "speed_samples": 20
+      },
+      "modelscope-ai/deepseek-ai/DeepSeek-V4.1-Flash-1214": {
+        "n": 15,
+        "ok": 9,
+        "success_rate": 0.6,
+        "wilson_lb": 0.3575,
+        "latency_p50_ms": 29007,
+        "latency_p95_ms": 51033,
+        "ttft_p50_ms": 9750,
+        "failures": 6,
+        "cancelled": 1,
+        "waste_ms": 48511,
+        "waste_tokens": 0,
+        "failure_classes": {
+          "quota": 6
+        },
+        "ttft_p95_ms": 49679,
+        "tail_ratio_p95_p50": 1.76,
+        "decode_tokens_per_s_p50": 204.7,
+        "e2e_tokens_per_s_p50": 78.1,
+        "prefill_tokens_per_s_p50": 41423,
+        "goodput_tokens_per_s": 62.2,
+        "speed_samples": 9
+      },
+      "modelscope/deepseek-ai/DeepSeek-V4.1-Flash-1214": {
+        "n": 2,
+        "ok": 0,
+        "success_rate": 0.0,
+        "wilson_lb": 0.0,
+        "latency_p50_ms": null,
+        "latency_p95_ms": null,
+        "ttft_p50_ms": null,
+        "failures": 2,
+        "cancelled": 0,
+        "waste_ms": 3699,
+        "waste_tokens": 0,
+        "failure_classes": {
+          "arrearage": 2
+        },
+        "ttft_p95_ms": null,
+        "tail_ratio_p95_p50": null,
+        "decode_tokens_per_s_p50": null,
+        "e2e_tokens_per_s_p50": null,
+        "prefill_tokens_per_s_p50": null,
+        "goodput_tokens_per_s": null,
+        "speed_samples": 0
+      },
+      "nvidia/stepfun-ai/step-5-preview": {
+        "n": 2,
+        "ok": 0,
+        "success_rate": 0.0,
+        "wilson_lb": 0.0,
+        "latency_p50_ms": null,
+        "latency_p95_ms": null,
+        "ttft_p50_ms": null,
+        "failures": 2,
+        "cancelled": 2,
+        "waste_ms": 120015,
+        "waste_tokens": 0,
+        "failure_classes": {
+          "upstream_5xx": 2
+        },
+        "ttft_p95_ms": null,
+        "tail_ratio_p95_p50": null,
+        "decode_tokens_per_s_p50": null,
+        "e2e_tokens_per_s_p50": null,
+        "prefill_tokens_per_s_p50": null,
+        "goodput_tokens_per_s": null,
+        "speed_samples": 0
+      },
+      "grok/grok-4.7": {
+        "n": 2,
+        "ok": 1,
+        "success_rate": 0.5,
+        "wilson_lb": 0.0945,
+        "latency_p50_ms": 2295,
+        "latency_p95_ms": 2295,
+        "ttft_p50_ms": null,
+        "failures": 1,
+        "cancelled": 0,
+        "waste_ms": 2338,
+        "waste_tokens": 0,
+        "failure_classes": {
+          "unknown": 1
+        },
+        "ttft_p95_ms": null,
+        "tail_ratio_p95_p50": 1.0,
+        "decode_tokens_per_s_p50": null,
+        "e2e_tokens_per_s_p50": 23.5,
+        "prefill_tokens_per_s_p50": null,
+        "goodput_tokens_per_s": 11.7,
+        "speed_samples": 0
+      }
+    },
+    "by_agent": {
+      "dsh": {
+        "n": 1436,
+        "ok": 1315,
+        "success_rate": 0.9157,
+        "wilson_lb": 0.9002,
+        "latency_p50_ms": 11599,
+        "latency_p95_ms": 50686,
+        "ttft_p50_ms": 7066,
+        "failures": 121,
+        "cancelled": 35,
+        "waste_ms": 1782115,
+        "waste_tokens": 60532,
+        "failure_classes": {
+          "upstream_5xx": 77,
+          "rate_limit": 17,
+          "quota": 12,
+          "permission": 8,
+          "unknown": 4,
+          "arrearage": 2,
+          "timeout": 1
+        },
+        "ttft_p95_ms": 28609,
+        "tail_ratio_p95_p50": 4.37,
+        "decode_tokens_per_s_p50": 242.1,
+        "e2e_tokens_per_s_p50": 53.5,
+        "prefill_tokens_per_s_p50": 53365,
+        "goodput_tokens_per_s": 42.7,
+        "speed_samples": 1314
+      },
+      "opencode": {
+        "n": 214,
+        "ok": 213,
+        "success_rate": 0.9953,
+        "wilson_lb": 0.974,
+        "latency_p50_ms": 11667,
+        "latency_p95_ms": 39964,
+        "ttft_p50_ms": 6157,
+        "failures": 1,
+        "cancelled": 1,
+        "waste_ms": 134559,
+        "waste_tokens": 0,
+        "failure_classes": {
+          "timeout": 1
+        },
+        "ttft_p95_ms": 14453,
+        "tail_ratio_p95_p50": 3.43,
+        "decode_tokens_per_s_p50": 222.2,
+        "e2e_tokens_per_s_p50": 74.0,
+        "prefill_tokens_per_s_p50": 69316,
+        "goodput_tokens_per_s": 91.7,
+        "speed_samples": 213
+      },
+      "hermes": {
+        "n": 82,
+        "ok": 80,
+        "success_rate": 0.9756,
+        "wilson_lb": 0.9154,
+        "latency_p50_ms": 6852,
+        "latency_p95_ms": 32841,
+        "ttft_p50_ms": 3683,
+        "failures": 2,
+        "cancelled": 0,
+        "waste_ms": 210,
+        "waste_tokens": 0,
+        "failure_classes": {
+          "rate_limit": 2
+        },
+        "ttft_p95_ms": 6826,
+        "tail_ratio_p95_p50": 4.79,
+        "decode_tokens_per_s_p50": 167.8,
+        "e2e_tokens_per_s_p50": 79.4,
+        "prefill_tokens_per_s_p50": 26375,
+        "goodput_tokens_per_s": 97.9,
+        "speed_samples": 79
+      },
+      "Go-http-client": {
+        "n": 2,
+        "ok": 1,
+        "success_rate": 0.5,
+        "wilson_lb": 0.0945,
+        "latency_p50_ms": 2295,
+        "latency_p95_ms": 2295,
+        "ttft_p50_ms": null,
+        "failures": 1,
+        "cancelled": 0,
+        "waste_ms": 2338,
+        "waste_tokens": 0,
+        "failure_classes": {
+          "unknown": 1
+        },
+        "ttft_p95_ms": null,
+        "tail_ratio_p95_p50": 1.0,
+        "decode_tokens_per_s_p50": null,
+        "e2e_tokens_per_s_p50": 23.5,
+        "prefill_tokens_per_s_p50": null,
+        "goodput_tokens_per_s": 11.7,
+        "speed_samples": 0
+      }
+    },
+    "demand_map": {
+      "models_with_traffic": 11,
+      "top5_share": 0.9588,
+      "top_models": [
+        {
+          "model": "opendesign-go/deepseek-v4.1-flash-1214",
+          "calls": 1190,
+          "share": 0.6723
+        },
+        {
+          "model": "workbuddy-ai/deepseek-v4.1-flash",
+          "calls": 278,
+          "share": 0.1571
+        },
+        {
+          "model": "trae-cn/deepseek-v4.1-flash",
+          "calls": 92,
+          "share": 0.052
+        },
+        {
+          "model": "opencode-zen-free/deepseek-v4.1-flash-free",
+          "calls": 78,
+          "share": 0.0441
+        },
+        {
+          "model": "radeon-cloud/DeepSeek-V4.1-Flash",
+          "calls": 59,
+          "share": 0.0333
+        },
+        {
+          "model": "sensenova-token-plan/deepseek-flash",
+          "calls": 29,
+          "share": 0.0164
+        },
+        {
+          "model": "workbuddy/hy4flash-free",
+          "calls": 20,
+          "share": 0.0113
+        },
+        {
+          "model": "modelscope-ai/deepseek-ai/DeepSeek-V4.1-Flash-1214",
+          "calls": 16,
+          "share": 0.009
+        },
+        {
+          "model": "nvidia/stepfun-ai/step-5-preview",
+          "calls": 4,
+          "share": 0.0023
+        },
+        {
+          "model": "modelscope/deepseek-ai/DeepSeek-V4.1-Flash-1214",
+          "calls": 2,
+          "share": 0.0011
+        },
+        {
+          "model": "grok/grok-4.7",
+          "calls": 2,
+          "share": 0.0011
+        }
+      ]
+    },
+    "routing": {
+      "group/auto-deepseek-v4-1-flash": {
+        "n": 552,
+        "ok": 509,
+        "success_rate": 0.9221,
+        "wilson_lb": 0.8967,
+        "latency_p50_ms": 8726,
+        "latency_p95_ms": 42930,
+        "ttft_p50_ms": 3502,
+        "failures": 43,
+        "cancelled": 2,
+        "waste_ms": 312990,
+        "waste_tokens": 0,
+        "failure_classes": {
+          "rate_limit": 19,
+          "quota": 12,
+          "permission": 8,
+          "upstream_5xx": 2,
+          "arrearage": 2
+        },
+        "ttft_p95_ms": 18638,
+        "tail_ratio_p95_p50": 4.92,
+        "decode_tokens_per_s_p50": 236.8,
+        "e2e_tokens_per_s_p50": 74.5,
+        "prefill_tokens_per_s_p50": 59698,
+        "goodput_tokens_per_s": 62.3,
+        "speed_samples": 508,
+        "served_by": {
+          "workbuddy-ai/deepseek-v4.1-flash": 278,
+          "trae-cn/deepseek-v4.1-flash": 92,
+          "opencode-zen-free/deepseek-v4.1-flash-free": 78,
+          "radeon-cloud/DeepSeek-V4.1-Flash": 59,
+          "sensenova-token-plan/deepseek-flash": 29
+        },
+        "calls_served_by_proven_bad_models": 0
+      },
+      "group/daily": {
+        "n": 22,
+        "ok": 20,
+        "success_rate": 0.9091,
+        "wilson_lb": 0.7218,
+        "latency_p50_ms": 10060,
+        "latency_p95_ms": 42349,
+        "ttft_p50_ms": 8448,
+        "failures": 2,
+        "cancelled": 2,
+        "waste_ms": 120015,
+        "waste_tokens": 0,
+        "failure_classes": {
+          "upstream_5xx": 2
+        },
+        "ttft_p95_ms": 33346,
+        "tail_ratio_p95_p50": 4.21,
+        "decode_tokens_per_s_p50": 231.8,
+        "e2e_tokens_per_s_p50": 29.8,
+        "prefill_tokens_per_s_p50": 97948,
+        "goodput_tokens_per_s": 31.6,
+        "speed_samples": 20,
+        "served_by": {
+          "workbuddy/hy4flash-free": 20,
+          "nvidia/stepfun-ai/step-5-preview": 4
+        },
+        "calls_served_by_proven_bad_models": 0
+      },
+      "web_search": {
+        "n": 1,
+        "ok": 0,
+        "success_rate": 0.0,
+        "wilson_lb": 0.0,
+        "latency_p50_ms": null,
+        "latency_p95_ms": null,
+        "ttft_p50_ms": null,
+        "failures": 1,
+        "cancelled": 0,
+        "waste_ms": 2338,
+        "waste_tokens": 0,
+        "failure_classes": {
+          "unknown": 1
+        },
+        "ttft_p95_ms": null,
+        "tail_ratio_p95_p50": null,
+        "decode_tokens_per_s_p50": null,
+        "e2e_tokens_per_s_p50": null,
+        "prefill_tokens_per_s_p50": null,
+        "goodput_tokens_per_s": null,
+        "speed_samples": 0,
+        "served_by": {
+          "grok/grok-4.7": 1
+        },
+        "calls_served_by_proven_bad_models": 0
+      }
+    },
+    "waste_bill": {
+      "failed_calls": 125,
+      "wasted_wall_seconds": 1919.2,
+      "wasted_tokens": 60532,
+      "wasted_tokens_note": null,
+      "suspected_retries_within_120s": 121
+    },
+    "forecast_signals": [],
+    "speed_evidence": {
+      "ttft_by_prompt_size": {
+        "<2k": {
+          "n": 42,
+          "ttft_p50_ms": 2034,
+          "ttft_p95_ms": 17434
+        },
+        "2-8k": {
+          "n": 2,
+          "ttft_p50_ms": 6450,
+          "ttft_p95_ms": 11209
+        },
+        "8-32k": {
+          "n": 1,
+          "ttft_p50_ms": 4681,
+          "ttft_p95_ms": 4681
+        },
+        "32k+": {
+          "n": 1562,
+          "ttft_p50_ms": 6842,
+          "ttft_p95_ms": 26578
+        }
+      },
+      "multi_provider_models": [
+        "deepseek-ai/DeepSeek-V4.1-Flash-1214",
+        "deepseek-v4.1-flash"
+      ],
+      "consistency_same_model_across_providers": {
+        "deepseek-v4.1-flash": {
+          "trae-cn": {
+            "n": 92,
+            "success_rate": 0.9783,
+            "wilson_lb": 0.9242,
+            "ttft_p50_ms": 2908,
+            "decode_tokens_per_s_p50": 32.5,
+            "goodput_tokens_per_s": 51.6
+          },
+          "workbuddy-ai": {
+            "n": 278,
+            "success_rate": 0.9928,
+            "wilson_lb": 0.9742,
+            "ttft_p50_ms": 3398,
+            "decode_tokens_per_s_p50": 299.9,
+            "goodput_tokens_per_s": 125.2
+          }
+        }
+      },
+      "hourly_utc": {
+        "0": {
+          "calls": 195,
+          "failures": 42
+        },
+        "1": {
+          "calls": 38,
+          "failures": 1
+        },
+        "2": {
+          "calls": 155,
+          "failures": 6
+        },
+        "3": {
+          "calls": 110,
+          "failures": 1
+        },
+        "5": {
+          "calls": 4,
+          "failures": 0
+        },
+        "6": {
+          "calls": 90,
+          "failures": 0
+        },
+        "7": {
+          "calls": 68,
+          "failures": 2
+        },
+        "8": {
+          "calls": 105,
+          "failures": 0
+        },
+        "9": {
+          "calls": 12,
+          "failures": 0
+        },
+        "11": {
+          "calls": 80,
+          "failures": 14
+        },
+        "12": {
+          "calls": 352,
+          "failures": 15
+        },
+        "13": {
+          "calls": 84,
+          "failures": 1
+        },
+        "14": {
+          "calls": 24,
+          "failures": 0
+        },
+        "15": {
+          "calls": 318,
+          "failures": 3
+        },
+        "16": {
+          "calls": 103,
+          "failures": 40
+        },
+        "17": {
+          "calls": 32,
+          "failures": 0
+        }
+      },
+      "agent_model_matrix": {
+        "dsh": {
+          "opendesign-go/deepseek-v4.1-flash-1214": 975,
+          "workbuddy-ai/deepseek-v4.1-flash": 268,
+          "trae-cn/deepseek-v4.1-flash": 92,
+          "radeon-cloud/DeepSeek-V4.1-Flash": 59,
+          "sensenova-token-plan/deepseek-flash": 27
+        },
+        "opencode": {
+          "opendesign-go/deepseek-v4.1-flash-1214": 215
+        },
+        "hermes": {
+          "opencode-zen-free/deepseek-v4.1-flash-free": 70,
+          "workbuddy-ai/deepseek-v4.1-flash": 10,
+          "sensenova-token-plan/deepseek-flash": 2
+        },
+        "Go-http-client": {
+          "grok/grok-4.7": 2
+        }
+      },
+      "note": "decode tps = output tokens / (ms - ttft); prefill tps is a proxy confounded by queueing — compare within prompt-size strata; goodput counts failures in the denominator"
+    },
+    "recommendations": [
+      "79 failures (63%) belong to layer 'upstream': upstream capacity/instability: failover and backoff, re-check after the burst.",
+      "31 failures (25%) belong to layer 'provider_quota': quota is the binding constraint: shift traffic, wait for reset, or buy capacity; probing more only burns what is left.",
+      "~121 calls look like retries within 120s of a failure: each re-sends context. Failover to a proven model beats retrying a failing one."
+    ],
+    "honest_limits": [
+      "Selection bias: models never routed to have no log data; silence is not death. That gap is what a low-frequency audit probe is for.",
+      "Confounding: hard tasks routed to strong models fail more; compare within agent/task strata before ranking.",
+      "Liveness is not quality: success, latency and cancellation are measured; answer quality is not.",
+      "Aggregates only: raw records were read locally and are not in this report."
+    ],
+    "unparseable_rows": 2161
+  }
+}

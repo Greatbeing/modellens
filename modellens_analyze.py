@@ -590,6 +590,9 @@ def analyze(rows, catalog=None, top=15):
 
 def render_markdown(rep) -> str:
     t, w = rep["totals"], rep["waste_bill"]
+    def pct(x):
+        # attempts can be 0 (all observations cancelled / client errors): n=0 -> "-"
+        return f"{x:.0%}" if isinstance(x, (int, float)) else "-"
     lines = [
         "# ModelLens analyze — evidence from calls already paid for",
         "",
@@ -621,7 +624,7 @@ def render_markdown(rep) -> str:
               "| model | calls | success | Wilson LB | p50 ms | p95 ms | failures |",
               "|---|---|---|---|---|---|---|"]
     for m, s in rep["by_model"].items():
-        lines.append(f"| {m} | {s['n']} | {s['success_rate']:.0%} | {s['wilson_lb']:.2f} | "
+        lines.append(f"| {m} | {s['n']} | {pct(s['success_rate'])} | {s['wilson_lb']:.2f} | "
                      f"{s['latency_p50_ms']} | {s['latency_p95_ms']} | {s['failures']} |")
     speed_rows = [(m, s) for m, s in rep["by_model"].items()
                   if s.get("decode_tokens_per_s_p50") is not None]
@@ -646,7 +649,7 @@ def render_markdown(rep) -> str:
                   "| provider | calls | success | TTFT p50/p95 ms | decode tok/s | goodput tok/s |",
                   "|---|---|---|---|---|---|"]
         for m, s in prov_speed:
-            lines.append(f"| {m} | {s['n']} | {s['success_rate']:.0%} | "
+            lines.append(f"| {m} | {s['n']} | {pct(s['success_rate'])} | "
                          f"{s['ttft_p50_ms']}/{s['ttft_p95_ms']} | "
                          f"{s['decode_tokens_per_s_p50']} | {s['goodput_tokens_per_s']} |")
     consistency = rep["speed_evidence"].get("consistency_same_model_across_providers") or {}
@@ -656,14 +659,14 @@ def render_markdown(rep) -> str:
                   "are provider evidence, not model evidence.", ""]
         for model, per in consistency.items():
             lines.append(f"- **{model}**: " + "; ".join(
-                f"{prov} n={v['n']} success {v['success_rate']:.0%} "
+                f"{prov} n={v['n']} success {pct(v['success_rate'])} "
                 f"TTFT p50 {v['ttft_p50_ms']}ms decode {v['decode_tokens_per_s_p50']} tok/s "
                 f"goodput {v['goodput_tokens_per_s']} tok/s"
                 for prov, v in per.items()))
     if rep["routing"]:
         lines += ["", "## Routing regret", ""]
         for g, s in rep["routing"].items():
-            lines.append(f"- `{g}`: {s['n']} calls, success {s['success_rate']:.0%}, "
+            lines.append(f"- `{g}`: {s['n']} calls, success {pct(s['success_rate'])}, "
                          f"{s['calls_served_by_proven_bad_models']} served by proven-bad models; "
                          f"served by {s['served_by']}")
     if rep["forecast_signals"]:
