@@ -117,3 +117,14 @@ class UsageStateTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class SuccessDefinitionConsistencyTest(unittest.TestCase):
+    def test_analyze_by_model_uses_the_same_attempt_denominator_as_state(self):
+        import modellens_analyze as A
+        rows = [magpie() for _ in range(8)] + [magpie(status=499, stop="cancel") for _ in range(2)]
+        rep = A.analyze(rows)
+        self.assertEqual(rep["by_model"]["prov/m"]["n"], 8)
+        self.assertEqual(rep["by_model"]["prov/m"]["success_rate"], 1.0)
+        self.assertEqual(rep["totals"]["attempts"], 8)
+        self.assertEqual(rep["totals"]["success_rate"], 1.0)
+        self.assertEqual(rep["totals"]["cancelled"], 2)

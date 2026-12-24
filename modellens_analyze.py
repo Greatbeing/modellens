@@ -275,11 +275,15 @@ def _pct(values, q):
 
 
 def _group_stats(rows):
-    n = len(rows)
-    ok = sum(1 for r in rows if r["ok"])
-    lat = [r["ms"] for r in rows if r["ok"] and r["ms"] is not None]
-    ttft = [r["ttft_ms"] for r in rows if r["ok"] and r["ttft_ms"] is not None]
-    failed = [r for r in rows if not r["ok"] and r["class"] != "cancelled"]
+    # Same denominator as `--state`: attempts only. Synthetic rows are already
+    # gone; a user cancellation or a client-side error (bad request / non-chat)
+    # is not the model's fault and is not an attempt.
+    attempts = [r for r in rows if is_attempt(r)]
+    n = len(attempts)
+    ok = sum(1 for r in attempts if r["ok"])
+    lat = [r["ms"] for r in attempts if r["ok"] and r["ms"] is not None]
+    ttft = [r["ttft_ms"] for r in attempts if r["ok"] and r["ttft_ms"] is not None]
+    failed = [r for r in attempts if not r["ok"]]
     waste_ms = sum(r["ms"] or 0 for r in failed)
     waste_tok = [ (r["tokens_in"] or 0) + (r["tokens_out"] or 0)
                   for r in failed if r["tokens_in"] is not None or r["tokens_out"] is not None]
@@ -526,6 +530,8 @@ def analyze(rows, catalog=None, top=15):
                                "the pool is healthy; keep evidence flowing from logs "
                                "instead of adding probes.")
 
+    _attempts_n = sum(1 for r in rows if is_attempt(r))
+    _ok_n = sum(1 for r in rows if r["ok"])
     return {
         "schema": SCHEMA,
         "generated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
@@ -537,8 +543,9 @@ def analyze(rows, catalog=None, top=15):
         },
         "totals": {
             "calls": n,
-            "success": sum(1 for r in rows if r["ok"]),
-            "success_rate": round(sum(1 for r in rows if r["ok"]) / n, 4) if n else None,
+            "attempts": _attempts_n,
+            "success": _ok_n,
+            "success_rate": round(_ok_n / _attempts_n, 4) if _attempts_n else None,
             "failures": len(failures),
             "cancelled": len(cancelled),
         },
@@ -587,7 +594,8 @@ def render_markdown(rep) -> str:
         "# ModelLens analyze — evidence from calls already paid for",
         "",
         f"Window: {rep['window']['from']} → {rep['window']['to']} · "
-        f"{t['calls']} real calls ({rep['window']['synthetic_rows_excluded']} synthetic/probe rows excluded) · "
+        f"{t['calls']} real calls · {t.get('attempts', t['calls'])} attempts "
+        f"({rep['window']['synthetic_rows_excluded']} synthetic/probe rows excluded) · "
         f"success {t['success_rate']:.1%} · failures {t['failures']} · cancelled {t['cancelled']}"
         if t["success_rate"] is not None else "No real calls in log.",
         "",

@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.8.2 - 2026-12-24
+
+### Fixed
+- **One success-rate definition across `analyze` and `--state`.** The full
+  analyze report's `by_model` / `by_provider` / `by_agent` / `totals` still
+  divided by all calls (cancelled included), so the same model read 90.48 %
+  there and 93.06 % in `--state` on the local 24h log. `_group_stats()` and
+  `totals` now use the attempt denominator (synthetic, user cancellations and
+  client-side errors excluded); `totals.attempts` is reported explicitly.
+  Found by running the analyzer against the local Magpie usage log.
+- 513 tests pass (one new regression test: analyze's by-model success rate
+  equals the state denominator).
+
 ## 0.8.1 - 2026-12-24
 
 ### Changed
