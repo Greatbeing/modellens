@@ -23,6 +23,12 @@ that pays for a probe every interval. A probe is an optional, budgeted
 
 Why this niche (2026 landscape + our numbers): [docs/positioning.md](docs/positioning.md)
 
+**Told by real complaints, not imagined.** Gateway health checks burn paid
+tokens (LiteLLM #49089, #57377; New API #5420); a 429 does not say whose fault
+it is (rate limit vs quota, LiteLLM #18003); a listed model is not a working
+model. Evidence table with sources and our own log numbers:
+[docs/pain-points.md](docs/pain-points.md).
+
 [![PyPI](https://greatbeing.github.io/modellens/badges/version.svg)](https://pypi.org/project/modellens-mcp/)
 [![downloads](https://greatbeing.github.io/modellens/badges/downloads.svg)](https://pypistats.org/packages/modellens-mcp)
 [![tests](https://greatbeing.github.io/modellens/badges/tests.svg)](https://github.com/Greatbeing/modellens/actions/workflows/test.yml)

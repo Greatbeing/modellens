@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "modellens-mcp"
-version = "0.8.0"
+version = "0.8.1"
 description = "Usage-first evidence layer for OpenAI-compatible gateways: turn the request log into per-model state, success rate, TTFT, freshness and sample size — zero tokens. CLI + MCP server, optional admission audit and routing proxy."
 readme = "README.md"
 license = { text = "MIT" }

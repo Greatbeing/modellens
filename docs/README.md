@@ -13,6 +13,7 @@ Live site with the latest public audit, benchmarks and quickstart:
 
 | Doc | What is in it |
 |---|---|
+| [pain-points.md](pain-points.md) | real complaints (GitHub issues, our log) and what we do about each; what the evidence does not support |
 | [positioning.md](positioning.md) | the niche, the 2026 landscape, what ModelLens is and is not |
 | [quickstart.md](quickstart.md) | install, configure, first audit, first monitor, read the status |
 | [configuration.md](configuration.md) | config.json options and endpoint presets |

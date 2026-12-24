@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.8.1 - 2026-12-24
+
+### Changed
+- **Pain-point evidence first: [docs/pain-points.md](docs/pain-points.md).**
+  Every counted pain has an artefact (GitHub issue, quoted user, our own log):
+  paid health checks (LiteLLM #49089, #57377, #49930; New API #5420; our own
+  2.58M-token probe log), 429 attribution confusion (#18003), listed != working,
+  late health-check routing (#50084, #56212, #58482), channel-test breakage on
+  stream-only / multi-key channels (#3298, #7040, #5061). Also records what the
+  evidence does NOT support (SaaS dashboard, evals, another gateway).
+- README top leads with the pain and links the evidence table; docs index
+  gains the pain-points row.
+- 512 tests pass.
+
 ## 0.8.0 - 2026-12-24
 
 ### Changed
