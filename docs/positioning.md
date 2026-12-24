@@ -27,8 +27,8 @@ gateway, asks for no probe budget, and puts explicit definitions on the table.
 
 ## What ModelLens is
 
-- An **out-of-band evidence engine**: reads a gateway usage log (Magpie
-  `usage.jsonl`, OpenAI-style token fields also accepted), locally, zero
+- An **out-of-band evidence engine**: reads a gateway usage log (a
+  `usage.jsonl`; OpenAI-style token fields also accepted), locally, zero
   dependencies, no network.
 - It **defines five quantities** with explicit rules — attempt, success rate
   (Wilson lower bound), latency (TTFT p50/p95), freshness, sample size — and a
@@ -57,7 +57,7 @@ gateway, asks for no probe budget, and puts explicit definitions on the table.
 ## Who it is for
 
 **The main audience: operators of an aggregation gateway (one-api / New API /
-LiteLLM / a home-grown router) who do not run Magpie.**
+LiteLLM / a home-grown router).**
 
 - they have a large, mixed model list — sponsored plans, paid APIs, free
   quotas; many entries are dead, out of quota, or rate limited — the list is
@@ -67,14 +67,16 @@ LiteLLM / a home-grown router) who do not run Magpie.**
 - quotas (free, sponsored, or paid) are the binding constraint: a probe burns
   the very quota you are trying to protect, which is why usage-first evidence
   (zero tokens) is the default;
-- they do not have Magpie's routing / health / usage UI, so the standalone
+- their gateway's own UI is thin on model-level evidence, so the standalone
   full suite — probe/audit, ranking, recommend, monitor, proxy, analyze — is
   what they use.
 
-Not the main audience: **Magpie users**. Magpie already routes and
-health-checks; for them the right shape is the Magpie-side adapter
-(`modellens_probe` + `modellens_status`, merged into
-magpie-community/plugins in PR #2574 / #2635, 2026-12-16) — see
+**Magpie is a coopetition, not a forbidden zone.** Magpie's routing / health /
+usage UI solves part of the same problem (competition); its `usage.jsonl` is
+ModelLens' first data source and its community plugin ships `modellens_probe`
++ `modellens_status` (merged into magpie-community/plugins, PR #2574 / #2635,
+2026-12-16) (cooperation). ModelLens differentiates on being gateway-neutral
+and on the evidence definitions; being used with Magpie is fine — see
 [integrations/magpie](../integrations/magpie/README.md).
 
 Also served: agents that need to pick a model (the MCP server returns state,
@@ -84,7 +86,7 @@ probe, is the only way in).
 
 ## Proof points (our own data, 2026-12-24)
 
-- A local Magpie gateway: **59k real calls** in the log; zero-token analysis finds
+- A local gateway: **59k real calls** in the log; zero-token analysis finds
   the failure layers and cost structure without a single probe (see
   [analyze.md](analyze.md)).
 - The same log, `--state` (24h window): 14 models with attempts, 1707 attempts;
@@ -111,18 +113,18 @@ probe, is the only way in).
 - no claim in the README that is not reproducible with
   [benchmarks/reproduce.py](../benchmarks/reproduce.py).
 
-## Direction: learn from Magpie, then surpass it
+## Direction: learn from gateway-native tooling, then surpass it on evidence
 
-Magpie is the best reference for what an operator actually needs from a
-gateway: routing groups, provider accounts and quotas, failover driven by real
-requests, a usage log, a UI. Borrow those ideas:
+Gateway-native tooling — routing groups, provider accounts and quotas, failover
+driven by real requests, a usage log, a UI — is the best reference for what an
+operator actually needs. Borrow those ideas:
 
 - **quota-aware**: rate limit, quota and account failures get their own
   responsibility layer and action — never "the model is down";
 - **group-level evidence**: `routing regret` reads what the client asked for
   (`req`) versus what actually served it;
-- **the usage log is the source of truth** — Magpie's `usage.jsonl` is where
-  ModelLens' zero-token evidence started.
+- **the usage log is the source of truth** — zero-token evidence starts from a
+  gateway's own request log.
 
 ModelLens can surpass a gateway dashboard on the thing a gateway UI does not
 do: measurement standards. Explicit definitions — attempt, success rate with
@@ -132,10 +134,5 @@ reproducible public snapshots, and a gateway-neutral CLI + MCP surface that
 works on any OpenAI-compatible gateway (one-api / New API / LiteLLM /
 home-grown), not only the one it ships with.
 
-The target to be judged against: an operator of an aggregation gateway
-without Magpie gets a better answer from ModelLens than they could get from
-a gateway UI alone.
-
-For Magpie users the right shape is the merged adapter in
-magpie-community/plugins (`modellens_probe` + `modellens_status`), not a
-second copy of Magpie inside this repo.
+The target to be judged against: an operator of an aggregation gateway gets a
+better answer from ModelLens than they could get from a gateway UI alone.
