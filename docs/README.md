@@ -1,14 +1,19 @@
 # ModelLens docs
 
-ModelLens is a **model-level liveness layer for OpenAI-compatible gateways**:
-it sends real completions (and reads your gateway's own traffic) to tell you
-which models actually answer, why the rest fail, and when that changes.
+ModelLens is the **usage-first evidence layer for OpenAI-compatible gateways**:
+it turns the gateway's own request log into per-model state, success rate,
+TTFT, freshness and sample size — zero tokens, no probe. Probing is an
+optional, budgeted admission audit for models with no traffic.
+
+Start with [positioning.md](positioning.md) for why this exists and what it
+is (and is not); then [quickstart.md](quickstart.md).
 
 Live site with the latest public audit, benchmarks and quickstart:
 <https://greatbeing.github.io/modellens/>
 
 | Doc | What is in it |
 |---|---|
+| [positioning.md](positioning.md) | the niche, the 2026 landscape, what ModelLens is and is not |
 | [quickstart.md](quickstart.md) | install, configure, first audit, first monitor, read the status |
 | [configuration.md](configuration.md) | config.json options and endpoint presets |
 | [audit.md](audit.md) | one-shot audit: passes, report, JSON schema |

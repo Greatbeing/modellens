@@ -11,6 +11,18 @@ request log is the evidence: state, success rate, TTFT, freshness and sample
 size from real traffic — zero tokens. Probing is an optional, budgeted
 admission audit for models with no traffic.
 
+**What it is.** An out-of-band, local evidence engine for the gateway you
+already run: mine its usage log (`modellens analyze --state`), with five
+explicit definitions — attempt, success rate (Wilson lower bound), TTFT,
+freshness, sample size — and a six-state verdict. CLI + MCP tools for agents.
+
+**What it is not.** Not a gateway or a proxy you must deploy (the routing proxy
+is optional), not a tracing / eval platform, and not a synthetic uptime monitor
+that pays for a probe every interval. A probe is an optional, budgeted
+*admission audit* for a model with no traffic.
+
+Why this niche (2026 landscape + our numbers): [docs/positioning.md](docs/positioning.md)
+
 [![PyPI](https://greatbeing.github.io/modellens/badges/version.svg)](https://pypi.org/project/modellens-mcp/)
 [![downloads](https://greatbeing.github.io/modellens/badges/downloads.svg)](https://pypistats.org/packages/modellens-mcp)
 [![tests](https://greatbeing.github.io/modellens/badges/tests.svg)](https://github.com/Greatbeing/modellens/actions/workflows/test.yml)

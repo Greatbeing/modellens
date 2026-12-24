@@ -194,7 +194,8 @@ def text(report, explain=False):
 
 
 def page(report):
-    esc = lambda x: html.escape(str(x))
+    def esc(x):
+        return html.escape(str(x))
     parts = ['<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width">',
              '<title>ModelLens | Audit evidence</title><style>body{font:16px/1.5 system-ui;color:#172c35;margin:4vw;background:#f7f8f4}h1{letter-spacing:-.04em}pre{white-space:pre-wrap}section{overflow:auto}table{background:white;border-collapse:collapse;width:100%}th,td{padding:.65em;text-align:left;border-bottom:1px solid #ddd}th{background:#142e36;color:white;position:sticky;top:0}td{color:#536570}.pass{color:#006641;background:#e1f7ef}.fail{color:#ac271a;background:#ffebe8}.thin,.stale{color:#875202;background:#fff3d9}.unknown{color:#536570}</style>',
              '<h1>ModelLens / Audit evidence</h1><pre>' + esc(text(report)) + '</pre>',

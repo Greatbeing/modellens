@@ -83,7 +83,7 @@ class ScoreModelTest(unittest.TestCase):
 
     def test_p95_nearest_rank(self):
         lats = [100 + i * 10 for i in range(21)]
-        s = M.score_model([row(True, 200, l) for l in lats])
+        s = M.score_model([row(True, 200, lat) for lat in lats])
         self.assertEqual(s["p95_latency_ms"],
                          sorted(lats)[math.ceil(0.95 * len(lats)) - 1])
 

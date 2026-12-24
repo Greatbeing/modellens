@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.8.0 - 2026-12-24
+
+### Changed
+- **Positioning: usage-first evidence layer.** New [docs/positioning.md](docs/positioning.md):
+  the 2026 landscape (in-line gateways do passive health; synthetic uptime monitors
+  burn probes; observability platforms are trace-first) and the gap ModelLens fills —
+  out-of-band, gateway-neutral, zero-token evidence from the gateway's own log.
+  README top now says explicitly what it is and is not; docs/README index updated.
+- **Lint gate.** `ruff check .` is clean (9 findings fixed: 2 lambda assignments,
+  semicolons in tests, ambiguous name); `[tool.ruff]` config added and a `lint`
+  job added to the Tests workflow.
+- 512 tests pass.
+
 ## 0.7.0 - 2026-12-24
 
 ### Changed

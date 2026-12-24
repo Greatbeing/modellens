@@ -751,11 +751,16 @@ class PassiveUsageTest(unittest.TestCase):
         # log as agent Python-urllib. Counting them would let a probe certify
         # itself as "real traffic". Gateway tests and model-list calls are
         # synthetic too; real clients (dsh, claude, opencode, ...) still count.
-        own = self.entry("gw/model-own"); own["agent"] = "Python-urllib"
-        gw_test = self.entry("gw/model-test"); gw_test["kind"] = "provider_test"
-        gw_probe = self.entry("gw/model-probe"); gw_probe.update(agent="magpie", source="probe")
-        search = self.entry("gw/model-search"); search["source"] = "search"
-        real = self.entry("gw/model-real"); real["agent"] = "dsh"
+        own = self.entry("gw/model-own")
+        own["agent"] = "Python-urllib"
+        gw_test = self.entry("gw/model-test")
+        gw_test["kind"] = "provider_test"
+        gw_probe = self.entry("gw/model-probe")
+        gw_probe.update(agent="magpie", source="probe")
+        search = self.entry("gw/model-search")
+        search["source"] = "search"
+        real = self.entry("gw/model-real")
+        real["agent"] = "dsh"
         self.write_log(own, gw_test, gw_probe, search, real)
         ev, _ = MON.read_usage(self.log, 0, 86400.0, self.NOW, "gw")
         self.assertEqual(set(ev), {"gw/model-real"})
@@ -774,7 +779,8 @@ class PassiveUsageTest(unittest.TestCase):
             e = self.entry("gw/model-%d" % i)
             e["agent"] = name
             entries.append(e)
-        real = self.entry("gw/model-real"); real["agent"] = "dsh"
+        real = self.entry("gw/model-real")
+        real["agent"] = "dsh"
         self.write_log(*entries, real)
         ev, _ = MON.read_usage(self.log, 0, 86400.0, self.NOW, "gw")
         self.assertEqual(set(ev), {"gw/model-real"})

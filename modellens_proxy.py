@@ -1599,7 +1599,8 @@ class Handler(BaseHTTPRequestHandler):
     # -- admin ----------------------------------------------------------
     def _need_from_query(self) -> Need:
         q = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
-        truthy = lambda k: (q.get(k) or ["0"])[0].lower() in ("1", "true", "yes")
+        def truthy(k):
+            return (q.get(k) or ["0"])[0].lower() in ("1", "true", "yes")
         return Need(stream=truthy("stream"), tools=truthy("tools"),
                     json_mode=truthy("json"), vision=truthy("vision"))
 
