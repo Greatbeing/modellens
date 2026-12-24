@@ -47,7 +47,7 @@ model. Evidence table with sources and our own log numbers:
 
 **A gateway advertised 359 models. 145 of them (40%) never answered a single
 real request.** Channel-level health checks test one model per channel, so the
-other dead models on the same channel stay listed. Free models fail silently:
+other dead models on the same channel stay listed. Models fail silently:
 quota exhausted, upstream gone, the model name wrong.
 
 ModelLens measures what the list only claims. Eight capabilities, one shared
@@ -259,7 +259,7 @@ publishable snapshot. Flags, failure breakdown and the JSON schema: [docs/audit.
 
 ## Monitor: keep model status current
 
-`audit` is one pass and stops; free models change state hourly. `modellens-monitor`
+`audit` is one pass and stops; model availability changes hourly. `modellens-monitor`
 stays running: it probes the models that are due, adapts the cadence to what it
 finds, and writes a live status file a person or another tool can read.
 Full flag reference, cost model and caveats: [docs/monitor.md](https://github.com/Greatbeing/modellens/blob/main/docs/monitor.md).

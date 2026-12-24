@@ -25,7 +25,7 @@
 <p align="center"><a href="README.md">English</a> · <b>简体中文</b></p>
 
 **某网关宣称提供 359 个模型，其中 145 个（40%）从未成功回答过一次真实请求。**
-渠道级健康检查每个渠道只测一个模型，同一渠道下其余的死模型照样留在列表里。免费模型静默失败：额度耗尽、上游消失、模型名写错。
+渠道级健康检查每个渠道只测一个模型，同一渠道下其余的死模型照样留在列表里。模型静默失败：额度耗尽、上游消失、模型名写错。
 
 ModelLens 测量列表仅仅宣称的东西。八项能力，共用一份历史记录——按需取用，或跑完整闭环：
 
@@ -152,7 +152,7 @@ modellens --config config.json --data history.json --once audit --endpoint gw --
 
 ## Monitor：让模型状态保持新鲜
 
-`audit` 是一次性快照，跑完即止；免费模型每小时都在变。`modellens-monitor` 常驻运行：只探到期的模型，按探测结果自适应调整节奏，并写出一个人或另一个工具都能读的实时状态文件。完整参数、成本模型和注意事项：[docs/monitor.md](docs/monitor.md)。
+`audit` 是一次性快照，跑完即止；模型状态每小时都在变。`modellens-monitor` 常驻运行：只探到期的模型，按探测结果自适应调整节奏，并写出一个人或另一个工具都能读的实时状态文件。完整参数、成本模型和注意事项：[docs/monitor.md](docs/monitor.md)。
 
 ```bash
 modellens-monitor --config config.json --data history.json --status status.json

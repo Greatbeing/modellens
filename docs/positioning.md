@@ -57,16 +57,16 @@ gateway, asks for no probe budget, and puts explicit definitions on the table.
 ## Who it is for
 
 **The main audience: operators of an aggregation gateway (one-api / New API /
-LiteLLM / a home-grown router) who do not run Magpie and mainly use free
-models.**
+LiteLLM / a home-grown router) who do not run Magpie.**
 
-- they have hundreds of free models listed; many are dead, out of quota, or
-  rate limited — the list is a claim, not evidence;
+- they have a large, mixed model list — sponsored plans, paid APIs, free
+  quotas; many entries are dead, out of quota, or rate limited — the list is
+  a claim, not evidence;
 - their gateway's own channel test costs tokens, or is per-channel rather than
   per-model (New API #3298, #7040; LiteLLM #49089, #57377);
-- free quotas are the binding constraint: a probe burns the very quota you are
-  trying to protect, which is why usage-first evidence (zero tokens) is the
-  default;
+- quotas (free, sponsored, or paid) are the binding constraint: a probe burns
+  the very quota you are trying to protect, which is why usage-first evidence
+  (zero tokens) is the default;
 - they do not have Magpie's routing / health / usage UI, so the standalone
   full suite — probe/audit, ranking, recommend, monitor, proxy, analyze — is
   what they use.
@@ -133,8 +133,8 @@ works on any OpenAI-compatible gateway (one-api / New API / LiteLLM /
 home-grown), not only the one it ships with.
 
 The target to be judged against: an operator of an aggregation gateway
-without Magpie, mostly on free models, gets a better answer from ModelLens
-than they could get from a gateway UI alone.
+without Magpie gets a better answer from ModelLens than they could get from
+a gateway UI alone.
 
 For Magpie users the right shape is the merged adapter in
 magpie-community/plugins (`modellens_probe` + `modellens_status`), not a
