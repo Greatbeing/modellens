@@ -71,14 +71,6 @@ LiteLLM / a home-grown router).**
   full suite — probe/audit, ranking, recommend, monitor, proxy, analyze — is
   what they use.
 
-**Magpie is a coopetition, not a forbidden zone.** Magpie's routing / health /
-usage UI solves part of the same problem (competition); its `usage.jsonl` is
-ModelLens' first data source and its community plugin ships `modellens_probe`
-+ `modellens_status` (merged into magpie-community/plugins, PR #2574 / #2635,
-2026-12-16) (cooperation). ModelLens differentiates on being gateway-neutral
-and on the evidence definitions; being used with Magpie is fine — see
-[integrations/magpie](../integrations/magpie/README.md).
-
 Also served: agents that need to pick a model (the MCP server returns state,
 evidence and a reason with the sample size attached); and anyone who has to
 audit a gateway they do not control (the usage log, or a budgeted admission
