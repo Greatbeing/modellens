@@ -99,3 +99,12 @@ structural failures wait 24h, transient ones 6h.
 - Not a benchmark of answer *quality* — ModelLens measures liveness and speed.
 - Not comparable across gateways with different network distance.
 - Not a guarantee: it is the measured evidence so far, with its sample size.
+
+## This is the probe score — not the usage-first state
+
+This page describes the **probe** score used by `ranking` / `recommend` and the
+proxy. The usage-first state printed by `modellens analyze --state` and
+`modellens checkup` uses a different, simpler definition: attempt, success rate
+with its 95% Wilson lower bound, TTFT p50/p95, freshness and sample size — see
+[analyze.md](analyze.md#usage-first-state--modellens-analyze---state) and
+[checkup.md](checkup.md).

@@ -133,3 +133,15 @@ class VersionConsistencyTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PackagingConsistencyTest(unittest.TestCase):
+    def test_every_runtime_module_is_in_py_modules(self):
+        # `modellens doctor` imports modellens_doctor at runtime. The 0.11.0
+        # audit found it missing from [tool.setuptools] py-modules, so the
+        # installed wheel would raise ModuleNotFoundError.
+        text = read("pyproject.toml")
+        block = text.split("py-modules", 1)[1].split("]", 1)[0]
+        for name in ("modellens", "modellens_analyze", "modellens_doctor",
+                     "modellens_monitor", "modellens_proxy"):
+            self.assertIn('"%s"' % name, block, name)

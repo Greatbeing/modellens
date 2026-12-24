@@ -17,7 +17,7 @@ Live site with the latest public audit, benchmarks and quickstart:
 | [positioning.md](positioning.md) | the niche, the 2026 landscape, what ModelLens is and is not |
 | [doctor.md](doctor.md) | the plain-language Gateway Health Report from an audit snapshot (advertised / responded / streaming / never answered → attention → recommendations) |
 | [checkup.md](checkup.md) | the usage-first pipeline: log -> state -> attribution -> picks -> compare; New API/one-api/LiteLLM log adapters |
-| [quickstart.md](quickstart.md) | install, configure, first audit, first monitor, read the status |
+| [quickstart.md](quickstart.md) | install → zero-token checkup → doctor → budgeted audit when there is no log → monitor → MCP |
 | [configuration.md](configuration.md) | config.json options and endpoint presets |
 | [audit.md](audit.md) | one-shot audit: passes, report, JSON schema |
 | [monitor.md](monitor.md) | how the long-running monitor decides when to probe and how it stays cheap |

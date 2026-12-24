@@ -6,32 +6,54 @@
 pip install modellens-mcp
 ```
 
-Python 3.9+, standard library only. No API keys are shipped; you point it at a
-gateway you already have.
+Python 3.9+, standard library only. No API keys are shipped.
 
-## Try it offline
+## 1. Zero-token checkup — start from the log you already have
 
-From a source checkout (or installed wheel), evaluate the bundled audit with no
-gateway, network or key. After `pip install`, use `modellens ...`; from a source
-checkout, `python modellens.py ...`:
+Your gateway already writes a request log. Point `checkup` at it:
 
 ```bash
-modellens demo
-modellens verify saved-audit.json --require stream,tools --min-samples 5
-modellens explain saved-audit.json --model vendor/model --require stream
-modellens diff before.json after.json --require stream
+modellens checkup ~/.config/magpie/usage.jsonl
+# New API / one-api SQLite and LiteLLM SQLite are auto-detected too:
+modellens checkup ~/one-api.db
+modellens checkup ~/litellm.db
 ```
 
-Each check state is `pass`, `fail`, `thin`, `unknown` or `stale`. New audits
-record per-check `checks.<name>` counts, latest result and timestamp. Legacy
-audits only prove an observed pass, not the latest result, and can only be aged
-by the snapshot's `generated_at`. All four support `--json` and
-`--fail-on`; `demo` and `verify` can also write `--html NEW_FILE`; invalid input
-exits 2.
+It prints the usage-first **state** (six states, success rate + Wilson lower
+bound, TTFT p50/p95, freshness, sample size, picks) plus failure attribution,
+waste bill, demand map, routing regret and speed evidence — zero tokens, no
+probe, read-only. See [checkup.md](checkup.md).
 
-## Configure
+```bash
+modellens checkup <log> --save before.json     # snapshot
+modellens checkup <log> --compare before.json  # after a routing change
+modellens checkup <log> --json --out report.json
+```
 
-`config.json` lists one or more OpenAI-compatible endpoints:
+Magpie users get a zero-config shortcut:
+
+```bash
+modellens magpie            # reads ~/.config/magpie/usage.jsonl, state only
+modellens magpie --full     # + attribution / waste / demand
+```
+
+`modellens analyze <log> --state` is the state-only view; `modellens analyze <log>`
+is the full attribution report. `--format auto|magpie|newapi|litellm` overrides
+detection.
+
+## 2. Doctor — a plain-language report
+
+```bash
+modellens doctor audit.json
+```
+
+Turns a saved `modellens/audit@1` snapshot into advertised / responded /
+passed streaming / failed chat attempts, what needs attention and what to do
+next. See [doctor.md](doctor.md).
+
+## 3. No log? A budgeted admission audit
+
+Configure one or more OpenAI-compatible endpoints in `config.json`:
 
 ```json
 {
@@ -41,87 +63,45 @@ exits 2.
 }
 ```
 
-Set `GATEWAY_API_KEY` if your gateway requires it. `models` optionally filters the advertised list;
-`enabled: false` keeps an endpoint configured but inactive. Presets such as
-`{"preset": "openrouter"}` only prefill the URL and the key environment variable.
-
-## First audit
-
-Every probe is a real completion. Check how many models the gateway advertises
-and how many actually answer:
+Every probe is a real completion. Preview first, then run with limits:
 
 ```bash
-modellens --config config.json --data history.json --once audit --endpoint gw --limit 3 --no-stream
+modellens --config config.json --once audit --endpoint gw --limit 3 --no-stream --plan
+modellens --config config.json --once audit --endpoint gw --limit 3 --no-stream \
+  --max-requests 12 --max-output-tokens 20000 --max-cost 0.50
 ```
 
-- This smoke test makes at most three completion requests. One pass gives weak evidence.
-- `--limit` caps models, not dollars. With `--limit 50 --passes 2` and default streaming,
-  up to 100 ordinary calls and 100 follow-up streaming calls can run. Add
-  `--check-tools` (tool call) or `--check-json` (JSON object check) for one more
-  request per successful probe when enabled.
-- Preview before spending: add `--plan` to `probe` or `audit` to print the
-  worst-case `max_requests` and `max_output_tokens` (plus the sampled scope)
-  without sending any completion. `--max-requests N` and
-  `--max-output-tokens N` refuse the run before the first completion if the plan
-  exceeds them. These are upper bounds from requested caps, not a dollar price.
-  They cover one CLI/MCP `probe`/`audit` run; `modellens-monitor` and the
-  proxy's background prober have their own batch/interval limits.
-- Add `--json` to get `modellens/audit@1` instead of markdown; each model row
-  carries `checks.<name>` (`tested`, `passed`, `last`, `at`) for the measured
-  capabilities.
-- `modellens --once list_models --config config.json` is free (it only reads `/models`).
+- `--plan` prints `modellens/plan@1`: calls per check, `max_requests`,
+  `max_output_tokens`, `cost_usd` (estimated from advertised pricing) and
+  `exceeded`, without sending a completion.
+- `--max-cost` refuses a run whose estimate exceeds the limit — and refuses
+  when any target's price is unknown. `--daily-budget` adds a local ledger
+  (`MODELLENS_SPEND_FILE`, default `~/.config/modellens/spend.json`).
+- `--passes N` probes each model N times; `--check-tools` / `--check-json`
+  add capability checks. See [audit.md](audit.md) and [cli.md](cli.md).
+- `--json` emits `modellens/audit@1`.
 
-The text report shows: how many models advertised / probed / answered, latency
-p50/p90/max, first-token p50, streaming and tool support, a failure breakdown,
-and every probed model with its verdict.
-
-## Run the monitor
-
-`audit` is one pass. To keep the status current at low cost:
+## 4. Keep it current (optional)
 
 ```bash
-modellens-monitor \
-  --config config.json --data history.json --status status.json \
-  --alive-interval 14400 \
-  --usage-log ~/.config/magpie/usage.jsonl
+modellens-monitor --config config.json --data history.json --status status.json \
+  --alive-interval 14400 --usage-log ~/.config/magpie/usage.jsonl
 ```
 
-Then `status.json` (schema `modellens/status@1`) and `status.md` are kept up to
-date. Read them from a dashboard, a router or an agent. See
-[monitor.md](monitor.md) for every flag and the cost model.
+`status.json` (`modellens/status@1`) is per-model state from probes and passive
+usage evidence. See [monitor.md](monitor.md).
 
-## Read the status
+## 5. Use it from an agent (MCP)
 
-```json
-{
-  "schema": "modellens/status@1",
-  "gateway": "gw",
-  "updated_at": "2026-12-16T05:49:31Z",
-  "summary": {"advertised": 270, "monitored": 270, "alive": 121, "down": 149,
-              "structural_down": 97, "passive_alive": 97, "passive_down": 91,
-              "unknown": 0, "alive_pct": 44.8},
-  "models": [
-    {"id": "vendor/model", "state": "alive", "fail": null, "fail_status": null,
-     "evidence": "usage", "latency_ms": 797.0, "probed_at": "2026-12-16T05:30:00Z",
-     "last_ok_at": "2026-12-16T05:30:00Z", "next_due_at": "2026-12-17T05:30:00Z"}
-  ]
-}
-```
-
-- `state`: `alive` | `down` | `unknown`
-- `evidence`: `probe` (active completions) or `usage` (real traffic seen in the
-  gateway's request log)
-- `fail_status`: the HTTP-ish status of the failure when `state` is `down`
-
-## Use it from an agent (MCP)
-
-Point any MCP client at `modellens` with your config. Six tools are exposed:
-`list_models`, `probe`, `ranking`, `recommend`, `report`, `audit`. `audit` and
-`report` accept `format: "json"` (schemas `modellens/audit@1`, `modellens/report@1`).
+Point any MCP client at `modellens` with your config. Seven tools are exposed:
+`list_models`, `probe`, `ranking`, `recommend`, `report`, `analyze`, `audit`.
+`audit` and `report` accept `format: "json"`. See [mcp-server.md](mcp-server.md).
 
 ## Next
 
-- [Monitor](monitor.md) — adaptive cadence, catalog changes, passive evidence
-- [Scoring](scoring.md) — Wilson lower bound and verdicts
-- [Integrations](integrations.md) — Open WebUI, LiteLLM, New API
-- [Benchmarks](../benchmarks/README.md) — the measured numbers
+- [checkup.md](checkup.md) — the usage-first pipeline and log adapters
+- [doctor.md](doctor.md) — the plain-language health report
+- [scoring.md](scoring.md) — probe scoring (Wilson lower bound and verdicts)
+- [monitor.md](monitor.md) — adaptive cadence, catalog changes, passive evidence
+- [integrations.md](integrations.md) — Open WebUI, LiteLLM, New API, Magpie
+- [benchmarks](../benchmarks/README.md) — the measured numbers

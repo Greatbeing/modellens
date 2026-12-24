@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.11.1 - 2026-12-24
+
+### Fixed
+- **`modellens doctor` was missing from the installed wheel**: `modellens_doctor`
+  was not listed in `[tool.setuptools] py-modules` (found by the 0.11 audit —
+  the built wheel shipped only modellens, modellens_analyze, modellens_monitor,
+  modellens_proxy). Added; regression test added in test_version_consistency.
+- Stale docs after the pivots: quickstart rewritten around the usage-first flow
+  (checkup → doctor → budgeted audit → monitor → MCP); scoring.md notes the
+  probe score is not the usage-first state; docs index quickstart row updated;
+  MCP "six tools" → seven (adds analyze) on the site and integrations/magpie
+  README.
+- Removed the stale generated `STATUS.md` (a 0.2.7 snapshot, unreferenced).
+
+530 tests pass.
+
 ## 0.11.0 - 2026-12-24
 
 ### Added

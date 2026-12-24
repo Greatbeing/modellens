@@ -29,3 +29,7 @@ tools/
 .mutate.py
 status.json
 status.md
+
+.coverage
+.ruff_cache/
+

@@ -106,8 +106,8 @@ destination or credential arguments. The package README has the full contract:
 
 ## 3. Direct ModelLens MCP server (optional)
 
-The full ModelLens MCP server exposes six tools (`list_models`, `probe`,
-`ranking`, `recommend`, `report`, `audit`) over stdio; register it as an MCP
+The full ModelLens MCP server exposes seven tools (`list_models`, `probe`,
+`ranking`, `recommend`, `report`, `analyze`, `audit`) over stdio; register it as an MCP
 server in Magpie or any MCP client with `modellens --config ... --data ...`.
 The community `tools-modellens` package is the lightweight Magpie-native option;
 the full server is the right one for audits and rankings:
