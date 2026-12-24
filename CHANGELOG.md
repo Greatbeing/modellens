@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.0 - 2026-12-24
+
+### Changed
+- **`Store.append()` writes a journal instead of rewriting the whole history.** It appends only the new rows as JSONL to `<history>.journal` (fsync'd); `save()` still does the full write and compacts the journal, and load()/refresh() read the main file plus the journal. Measured on a copy of a 4,031-row history: append 79.5 ms -> 5.4 ms (14.6x); at the 101,800-row `keep=200` cap 67 ms instead of a 1.1 s json.dumps + rewrite. A partial trailing line is left for the next read; a journal that shrank triggers a reload; a bad line is skipped. The content-hash change detection still reads the main file. 4 new tests (`StoreJournalTest`).
+- 491 tests pass.
+
 ## 0.4.0 - 2026-12-23
 
 ### Added

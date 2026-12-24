@@ -46,7 +46,7 @@ from statistics import median
 
 PROTOCOL_VERSION = "2024-11-05"
 SERVER_NAME = "modellens"
-SERVER_VERSION = "0.4.0"
+SERVER_VERSION = "0.5.0"
 
 # Every request ModelLens makes carries this. Magpie derives its usage-log
 # `agent` field from the User-Agent (or, with none, from the executable name),
@@ -885,6 +885,10 @@ class Store:
         self._lock = threading.RLock()
         self._hash: str | None = None   # sha256 of the bytes we last read/wrote
         self._unsaved: list[dict] = []  # added since the last successful write
+        # append() writes only the new rows here instead of rewriting the
+        # whole file (79.5 ms per probe at 1084 rows, and linear in history).
+        self.journal_path = (path + ".journal") if path else ""
+        self._journal_off = 0
         self._load()
 
     # -- reading ---------------------------------------------------------
@@ -926,14 +930,60 @@ class Store:
 
     def _load(self) -> None:
         self._load_from(self._read_bytes())
+        self._journal_off = 0
+        self._apply_journal()
 
     def _reload_if_changed(self) -> bool:
+        changed = False
         raw = self._read_bytes()
-        if raw is None:
+        if raw is not None and hashlib.sha256(raw).hexdigest() != self._hash:
+            self._load_from(raw)
+            self._journal_off = 0
+            changed = True
+        return self._apply_journal() or changed
+
+    def _apply_journal(self) -> bool:
+        """Read rows appended since the last full write (see append()).
+
+        Only complete lines are consumed: a writer may be mid-line when a
+        reader looks, and the partial line is re-read next time. A journal
+        that shrank means another writer compacted it, so the whole file is
+        reloaded first.
+        """
+        if not self.journal_path:
             return False
-        if hashlib.sha256(raw).hexdigest() == self._hash:
+        try:
+            size = os.path.getsize(self.journal_path)
+        except OSError:
             return False
-        self._load_from(raw)
+        if size < self._journal_off:        # compacted or truncated elsewhere
+            self._load_from(self._read_bytes())
+            self._journal_off = 0
+        if size == self._journal_off:
+            return False
+        try:
+            with open(self.journal_path, "rb") as fh:
+                fh.seek(self._journal_off)
+                raw = fh.read()
+        except OSError:
+            return False
+        end = raw.rfind(b"\n")
+        if end < 0:
+            return False
+        block = raw[:end + 1]
+        new_rows = []
+        for line in block.splitlines():
+            try:
+                obj = json.loads(line.decode("utf-8"))
+            except ValueError:
+                continue
+            if isinstance(obj, dict):
+                new_rows.append(obj)
+        self._journal_off += len(block)
+        if not new_rows:
+            return False
+        self.rows.extend(new_rows)
+        self._trim()
         return True
 
     # -- cross-process lock ----------------------------------------------
@@ -1054,11 +1104,58 @@ class Store:
             self._write(payload)
             self._hash = hashlib.sha256(payload).hexdigest()
             self._unsaved = []
+            self._clear_journal()
 
     def append(self, rows: list[dict]) -> None:
-        """add + save as one atomic operation (use this from request threads)."""
+        """add + persist, writing only the new rows to the journal.
+
+        The classic save() rewrites the whole history (O(history): 79.5 ms at
+        1084 rows and linear, so 101,800 rows — the keep=200 cap — would be
+        over a second per probe). A probe wave only adds a few rows, so it
+        goes to a JSONL journal instead: O(new rows). save() still does a
+        full write and compacts the journal back into the one file.
+        """
         self.add(rows)
-        self.save()
+        self._save_journal()
+
+    def _save_journal(self) -> None:
+        if not self.path:
+            self._unsaved = []
+            return
+        with self._lock, self._file_lock():
+            if self._reload_if_changed():
+                self.rows.extend(self._unsaved)
+                self._trim()
+            if self._unsaved:
+                self._append_journal(self._unsaved)
+                self._unsaved = []
+
+    def _append_journal(self, rows: list[dict]) -> None:
+        if not self.journal_path:
+            return
+        block = b"".join(json.dumps(r, ensure_ascii=False).encode("utf-8") + b"\n"
+                         for r in rows)
+        with open(self.journal_path, "ab") as fh:
+            fh.write(block)
+            fh.flush()
+            os.fsync(fh.fileno())
+        self._journal_off = os.path.getsize(self.journal_path)
+
+    def _clear_journal(self) -> None:
+        """The full file now holds the journal's rows; drop the journal."""
+        if not self.journal_path:
+            return
+        try:
+            os.remove(self.journal_path)
+        except FileNotFoundError:
+            pass
+        except OSError:
+            try:
+                with open(self.journal_path, "wb"):
+                    pass
+            except OSError:
+                pass
+        self._journal_off = 0
 
     def refresh(self) -> bool:
         """Pick up rows another process wrote (CLI batch, another MCP server).

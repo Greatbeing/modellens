@@ -213,6 +213,56 @@ class StoreTest(unittest.TestCase):
             self.assertEqual(st.rows, [])
 
 
+class StoreJournalTest(unittest.TestCase):
+    """append() must cost O(new rows), not O(history)."""
+
+    def test_append_goes_to_the_journal_without_rewriting_the_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "h.json")
+            st = M.Store(path)
+            st.append([{"endpoint": "e", "model": "a", "ok": True}])
+            # the main file is untouched: the new row is in the journal
+            self.assertFalse(os.path.exists(path))
+            self.assertTrue(os.path.exists(path + ".journal"))
+            self.assertEqual(len(M.Store(path).rows), 1)
+            st.append([{"endpoint": "e", "model": "b", "ok": True}])
+            self.assertEqual(len(M.Store(path).rows), 2)
+
+    def test_save_compacts_the_journal(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "h.json")
+            st = M.Store(path)
+            st.append([{"endpoint": "e", "model": "a", "ok": True}])
+            st.save()
+            self.assertFalse(os.path.exists(path + ".journal"))
+            with open(path, encoding="utf-8") as fh:
+                self.assertEqual([r["model"] for r in json.load(fh)["rows"]], ["a"])
+            self.assertEqual(len(M.Store(path).rows), 1)
+
+    def test_refresh_sees_another_writers_journal_rows(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "h.json")
+            a, b = M.Store(path), M.Store(path)
+            a.append([{"endpoint": "e", "model": "from_a", "ok": True}])
+            self.assertTrue(b.refresh())
+            self.assertEqual([r["model"] for r in b.rows], ["from_a"])
+            self.assertFalse(b.refresh())          # nothing new this time
+
+    def test_partial_journal_line_waits_for_its_newline(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "h.json")
+            st = M.Store(path)
+            st.append([{"endpoint": "e", "model": "a", "ok": True}])
+            with open(path + ".journal", "ab") as fh:
+                fh.write(b'{"endpoint": "e", "model": "half"')
+            fresh = M.Store(path)
+            self.assertEqual([r["model"] for r in fresh.rows], ["a"])
+            with open(path + ".journal", "ab") as fh:
+                fh.write(b'}\n')
+            self.assertTrue(fresh.refresh())
+            self.assertEqual(sorted(r["model"] for r in fresh.rows), ["a", "half"])
+
+
 class RecommendTest(unittest.TestCase):
     def _r(self, mid, score, succ, lat, verdict="healthy", pricing=None):
         return {"id": "e/" + mid, "endpoint": "e", "model": mid, "score": score,
