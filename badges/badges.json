@@ -2,9 +2,9 @@
   "ci": "success",
   "ci_source": "github api",
   "downloads": {
-    "last_day": 80,
-    "last_month": 4002,
-    "last_week": 2177
+    "last_day": 110,
+    "last_month": 4099,
+    "last_week": 2212
   },
   "downloads_source": "pypistats",
   "models_alive_gateway": "magpie",
